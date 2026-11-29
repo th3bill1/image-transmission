@@ -20,6 +20,7 @@ public sealed class SimulationService : ISimulationService
         {
             [CodecIds.Uncoded] = new UncodedCode(),
             [CodecIds.Hamming74] = new HammingCode74(),
+            [CodecIds.ExtendedHamming84] = new ExtendedHammingCode84(),
         };
 
     public async Task<SimulationResult> RunAsync(
@@ -61,21 +62,21 @@ public sealed class SimulationService : ISimulationService
         var codec = Codecs.GetValueOrDefault(config.Codec) ?? Codecs[CodecIds.Uncoded];
         var noise = ChannelNoise.Create(config.NoiseModel, config.ErrorProbability, config.BurstLength, config.BurstCount);
 
-        var originalBits = PixelsToBits(pixels);
+        var originalBits = PixelConverter.ToBits(pixels);
 
         // Uncorrected: raw pixel bits through noise, no encoding
         var (rawRandom, _) = SimulationRandom.Create(config.RandomSeed);
         var rawNoisy = (bool[])originalBits.Clone();
         noise.Apply(rawNoisy, rawRandom);
-        var uncorrectedPixels = BitsToPixels(rawNoisy, pixels.Length);
+        var uncorrectedPixels = PixelConverter.ToPixels(rawNoisy, pixels.Length);
 
         // Decoded: encode → noise → decode with error correction
-        var encoded = EncodeAll(originalBits, codec);
+        var encoded = TransmissionPipeline.Encode(originalBits.AsSpan(), codec);
         var (codecRandom, _) = SimulationRandom.Create(config.RandomSeed);
         var noisy = (bool[])encoded.Clone();
         noise.Apply(noisy, codecRandom);
         var (decodedBits, regions, corrected, uncorrectable) = DecodeAll(noisy, codec, width);
-        var decodedPixels = BitsToPixels(decodedBits, pixels.Length);
+        var decodedPixels = PixelConverter.ToPixels(decodedBits, pixels.Length);
 
         int redundantBits = encoded.Length - originalBits.Length;
         double incorrectPct = pixels.Zip(decodedPixels).Count(p => p.First != p.Second) * 100.0 / pixels.Length;
@@ -121,46 +122,6 @@ public sealed class SimulationService : ISimulationService
             }
         });
         return pixels;
-    }
-
-    private static bool[] PixelsToBits(byte[] pixels)
-    {
-        var bits = new bool[pixels.Length * 8];
-        for (int i = 0; i < pixels.Length; i++)
-            for (int b = 0; b < 8; b++)
-                bits[i * 8 + b] = ((pixels[i] >> (7 - b)) & 1) == 1;
-        return bits;
-    }
-
-    private static byte[] BitsToPixels(bool[] bits, int pixelCount)
-    {
-        var pixels = new byte[pixelCount];
-        for (int i = 0; i < pixelCount; i++)
-        {
-            byte val = 0;
-            for (int b = 0; b < 8; b++)
-            {
-                int idx = i * 8 + b;
-                if (idx < bits.Length && bits[idx])
-                    val |= (byte)(1 << (7 - b));
-            }
-            pixels[i] = val;
-        }
-        return pixels;
-    }
-
-    private static bool[] EncodeAll(bool[] bits, IErrorCorrectingCode codec)
-    {
-        int k = codec.MessageLength;
-        int blocks = (bits.Length + k - 1) / k;
-        var padded = new bool[blocks * k];
-        bits.CopyTo(padded, 0);
-
-        var encoded = new bool[blocks * codec.CodewordLength];
-        for (int i = 0; i < blocks; i++)
-            codec.Encode(padded.AsSpan(i * k, k)).CopyTo(encoded, i * codec.CodewordLength);
-
-        return encoded;
     }
 
     private static (bool[] Bits, IReadOnlyList<ErrorRegion> Regions, int Corrected, int Uncorrectable) DecodeAll(

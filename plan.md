@@ -17,15 +17,15 @@
 
 ### Ola — Image processing and backend
 
-- [ ] Implement image loading and conversion to 8-bit grayscale.
-- [ ] Implement lossless pixel ↔ bit conversion and bit-length/padding handling.
-- [ ] Implement the initial transmission pipeline: encode → transmit → decode → reconstruct.
-- [ ] Add tests for exact grayscale image round-trips without noise.
-- [ ] Provide an API endpoint for uploading an image and running a Hamming (7,4) simulation.
-- [ ] Verify lossless image reconstruction without channel noise.
-- [ ] Integrate image processing with the codec interface.
-- [ ] Define `IErrorCorrectingCode` and decoding result/error-status contracts.
-- [ ] Implement Hamming (7,4) encoder and decoder.
+- [x] Implement image loading and conversion to 8-bit grayscale.
+- [x] Implement lossless pixel ↔ bit conversion and bit-length/padding handling.
+- [x] Implement the initial transmission pipeline: encode → transmit → decode → reconstruct.
+- [x] Add tests for exact grayscale image round-trips without noise.
+- [x] Provide an API endpoint for uploading an image and running a Hamming (7,4) simulation.
+- [x] Verify lossless image reconstruction without channel noise.
+- [x] Integrate image processing with the codec interface.
+- [x] Define `IErrorCorrectingCode` and decoding result/error-status contracts.
+- [x] Implement Hamming (7,4) encoder and decoder.
 
 ### Hubert — Coding and documentation
 
@@ -57,7 +57,7 @@
 
 ### Ola — Transmission, extended Hamming, and API
 
-- [ ] Implement extended Hamming (8,4) encoder and SECDED decoder.
+- [x] Implement extended Hamming (8,4) encoder and SECDED decoder.
 - [x] Test all messages with every single-bit error, including the overall parity bit.
 - [x] Test detection of every double-bit error combination.
 - [ ] Return corrected, detected-but-uncorrectable, and unflagged block statuses.
