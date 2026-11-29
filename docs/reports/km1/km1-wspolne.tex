@@ -1,0 +1,63 @@
+% Wspólna preambuła raportu KM1 (kolory, style rysunków, listingi, metadane).
+
+\usepackage{mathtools}
+\usepackage{xcolor}
+\usepackage{booktabs}
+\usepackage{tabularx}
+\usepackage{array}
+\usepackage{enumitem}
+\usepackage{listings}
+\usepackage{fontawesome5}
+\usepackage{tikz}
+\usepackage{adjustbox}
+\usetikzlibrary{arrows.meta,positioning,fit,backgrounds,calc,decorations.pathreplacing}
+\usepackage{pgfplots}
+\pgfplotsset{compat=1.18}
+
+%---------------------------------------------------------------------- kolory rysunków
+\definecolor{accent}{HTML}{1F4E8C}
+\definecolor{accentlight}{HTML}{E8EEF7}
+\definecolor{teal}{HTML}{14897C}
+\definecolor{warn}{HTML}{C8641E}
+\definecolor{muted}{HTML}{6B7280}
+\definecolor{rule}{HTML}{C9CED6}
+\definecolor{good}{HTML}{2E7D4F}
+
+\tikzset{
+  bitc/.style={draw=rule,minimum size=6.2mm,inner sep=0pt,font=\ttfamily\small,fill=white},
+  bitp/.style={bitc,fill=accent!18,draw=accent!50},
+  box/.style={draw=rule,rounded corners=3pt,fill=white,align=center,font=\sffamily\small,inner sep=5pt},
+  arr/.style={-{Stealth[length=2.4mm]},thick,draw=muted},
+}
+
+\lstset{
+  basicstyle=\ttfamily\small,
+  keywordstyle=\bfseries,
+  commentstyle=\color{muted}\itshape,
+  columns=fullflexible,keepspaces=true,breaklines=true,showstringspaces=false,
+  frame=lines,framerule=0.4pt,rulecolor=\color{black!50},
+  xleftmargin=1.5em,xrightmargin=1.5em,
+  morekeywords={record,get,sealed},
+}
+
+\setlist{itemsep=1pt,topsep=3pt}
+\setlength{\emergencystretch}{2em}
+\newcommand{\code}[1]{\texttt{#1}}
+
+%---------------------------------------------------------------------- metadane
+\newcommand{\tytulraportu}{Transmisja i rekonstrukcja obrazów uszkodzonych podczas przesyłania:
+  obrazy w skali szarości i kod Hamminga (7,4)}
+\newcommand{\tytulkrotki}{Transmisja obrazów z kodami korekcyjnymi -- KM1}
+\newcommand{\afiliacja}{Wydział Matematyki i Nauk Informacyjnych, Politechnika Warszawska}
+\newcommand{\przedmiot}{Kody korekcyjne i kryptografia oparta na kodach}
+
+\newcommand{\streszczenietekst}{%
+Przedstawiamy aplikację symulującą przesyłanie 8-bitowych obrazów w skali szarości przez
+zaszumiony kanał binarny oraz ich odtwarzanie z użyciem kodów korekcyjnych. W ramach pierwszego
+kamienia milowego opisujemy bezstratną konwersję obrazu na strumień bitów, kod Hamminga (7,4) wraz
+z dekodowaniem syndromowym, wspólny kontrakt kodeków, modele szumu kanału (błędy niezależne
+i grupowe) oraz architekturę systemu. Implementację weryfikujemy testami wyczerpującymi, które
+obejmują wszystkie 16 wiadomości, wszystkie 112 wzorców błędów pojedynczych i wszystkie 336 wzorców
+błędów podwójnych. Analitycznie pokazujemy, że dla prawdopodobieństwa przekłamania bitu $p = 0{,}01$
+kod Hamminga (7,4) zmniejsza odsetek błędnych pikseli z $7{,}73\,\%$ do $0{,}41\,\%$ kosztem
+$75\,\%$ narzutu transmisji.}
