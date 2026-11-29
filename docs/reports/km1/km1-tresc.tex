@@ -1,0 +1,634 @@
+% Treść raportu KM1. Środowiska szerokirys / szerokatab definiuje km1-report.tex.
+
+%======================================================================
+\section{Wprowadzenie}
+%======================================================================
+
+Obraz cyfrowy to ciąg liczb, a przekłamanie choćby jednego bitu podczas transmisji zmienia jasność
+piksela. Kody korekcyjne~\cite{hamming1950,macwilliams1977} dodają do danych bity nadmiarowe, dzięki
+którym odbiorca może wykryć, a często także naprawić takie błędy. Celem projektu jest aplikacja, która
+porównuje kilka kodów w identycznych warunkach kanału i pozwala obserwować kompromis między narzutem
+transmisji a jakością odtworzonego obrazu. Ogólny przebieg przetwarzania przedstawia rys.~\ref{fig:potok}.
+
+\begin{szerokirys}
+\centering
+\begin{adjustbox}{width=\linewidth}
+\begin{tikzpicture}[node distance=4.2mm,
+    st/.style={box,minimum width=2.1cm,minimum height=1.5cm},
+    hl/.style={st,fill=accentlight,draw=accent,thick}]
+  \node[st] (a) {\color{accent}\faImage\\[3pt]Wczytanie\\obrazu};
+  \node[st,right=of a] (b) {\color{accent}\faAdjust\\[3pt]Skala\\szarości};
+  \node[st,right=of b] (c) {\color{accent}\faStream\\[3pt]Piksele\\$\to$ bity};
+  \node[hl,right=of c] (d) {\color{accent}\faLock\\[3pt]Kodowanie\\$k\to n$};
+  \node[hl,right=of d] (e) {\color{warn}\faBolt\\[3pt]Kanał\\z szumem};
+  \node[hl,below=7mm of e] (f) {\color{accent}\faUnlock\\[3pt]Dekodowanie\\bloków};
+  \node[st,left=of f] (g) {\color{accent}\faImage[regular]\\[3pt]Bity\\$\to$ piksele};
+  \node[st,left=of g] (h) {\color{accent}\faBalanceScale\\[3pt]Porównanie\\i metryki};
+  \draw[arr] (a)--(b); \draw[arr] (b)--(c); \draw[arr] (c)--(d); \draw[arr] (d)--(e);
+  \draw[arr] (e)--(f); \draw[arr] (f)--(g); \draw[arr] (g)--(h);
+  \node[font=\sffamily\scriptsize,text=muted,align=left,anchor=west] at (a.west|-h.west)
+    {wymiary obrazu\\i długość danych\\przesyłane osobno,\\bez szumu};
+\end{tikzpicture}
+\end{adjustbox}
+\caption{Potok przetwarzania. Wyróżnione etapy zależą od wybranego kodu i modelu szumu.}
+\label{fig:potok}
+\end{szerokirys}
+
+\paragraph{Wkład}
+W ramach kamienia milowego KM1:
+\begin{itemize}
+  \item ustalamy konwencje kolejności bitów oraz opisujemy kod Hamminga (7,4) i jego dekodowanie
+        syndromowe (rozdz.~\ref{sec:teoria});
+  \item projektujemy architekturę systemu i wspólny kontrakt dla wszystkich kodów
+        (rozdz.~\ref{sec:architektura}--\ref{sec:implementacja});
+  \item implementujemy transmisję bez kodowania oraz modele szumu niezależnego i grupowego
+        z powtarzalnym ziarnem losowości (rozdz.~\ref{sec:implementacja});
+  \item weryfikujemy kod testami wyczerpującymi i wskazujemy jego granice (rozdz.~\ref{sec:weryfikacja}).
+\end{itemize}
+
+\paragraph{Podział prac}
+Wojciech Wójcik odpowiada za interfejs użytkownika i szkielet aplikacji, Ola Wieczorek za
+przetwarzanie obrazu, potok transmisji i kodeki, Hubert Sobociński za modele szumu, weryfikację algorytmów i dokumentację.
+
+%======================================================================
+\section{Podstawy teoretyczne}
+\label{sec:teoria}
+%======================================================================
+
+\subsection{Model kanału}
+
+\begin{definicja}[Binarny kanał symetryczny]
+Binarny kanał symetryczny (BSC) z parametrem $p \in [0,1]$ przesyła bity niezależnie od siebie,
+odwracając każdy z nich z prawdopodobieństwem $p$~\cite{shannon1948}.
+\end{definicja}
+
+Dla $n$ przesłanych bitów liczba błędów ma rozkład dwumianowy $\mathrm{Bin}(n,p)$ o średniej $np$.
+Niekodowany 8-bitowy piksel dociera bez zmian z prawdopodobieństwem
+\begin{equation}
+  P_{\text{piksel}}^{\text{bez kodu}} = (1-p)^8 .
+  \label{eq:bezkodu}
+\end{equation}
+Drugim rozważanym modelem jest kanał z \emph{błędami grupowymi}, w którym odwracane są całe ciągi
+kolejnych bitów (podrozdz.~\ref{sec:szum}).
+
+\subsection{Liniowe kody blokowe}
+
+\begin{definicja}
+Kod blokowy $(n,k)$ odwzorowuje $k$-bitową wiadomość na $n$-bitowe słowo kodowe. Jego sprawność
+wynosi $k/n$, a nadmiarowość $n-k$ bitów na blok. Odległością minimalną $d$ kodu nazywamy najmniejszą
+odległość Hamminga między dwoma różnymi słowami kodowymi.
+\end{definicja}
+
+\begin{twierdzenie}[\cite{macwilliams1977}]
+Kod o odległości minimalnej $d$ wykrywa do $d-1$ błędów w bloku albo poprawia do
+$t = \lfloor (d-1)/2 \rfloor$ błędów.
+\end{twierdzenie}
+
+\subsection{Kod Hamminga (7,4)}
+
+Kod Hamminga (7,4)~\cite{hamming1950} ma $n=7$, $k=4$ i $d=3$, więc poprawia $t=1$ błąd w słowie
+kodowym. Pozycje numerujemy od 1 do 7. Bity parzystości zajmują pozycje będące potęgami dwójki,
+a bity danych pozostałe (tab.~\ref{tab:pozycje}).
+
+\begin{szerokatab}
+\centering
+\caption{Rozmieszczenie bitów w słowie kodowym Hamminga (7,4).}
+\label{tab:pozycje}
+\begin{tabular*}{\linewidth}{@{\extracolsep{\fill}}l*{7}{c}@{}}
+  \toprule
+  Pozycja & 1 & 2 & 3 & 4 & 5 & 6 & 7 \\
+  \midrule
+  Bit & $p_1$ & $p_2$ & $d_1$ & $p_3$ & $d_2$ & $d_3$ & $d_4$ \\
+  \bottomrule
+\end{tabular*}
+\end{szerokatab}
+
+Bit parzystości na pozycji $2^j$ obejmuje wszystkie pozycje, których numer ma ustawiony bit $j$,
+i jest dobierany tak, aby suma modulo~2 obejmowanych pozycji wynosiła zero:
+\begin{equation}
+  p_1 = d_1 \oplus d_2 \oplus d_4, \qquad
+  p_2 = d_1 \oplus d_3 \oplus d_4, \qquad
+  p_3 = d_2 \oplus d_3 \oplus d_4 .
+  \label{eq:parzystosc}
+\end{equation}
+Zależności te ilustruje rys.~\ref{fig:venn}: każdy okrąg odpowiada jednemu równaniu i zawiera
+parzystą liczbę jedynek.
+
+\begin{szerokirys}
+\begin{minipage}[c]{0.36\linewidth}
+\centering
+\begin{tikzpicture}[scale=0.95]
+  \def\r{1.55}
+  \fill[accent,opacity=0.10] (90:0.95) circle (\r);
+  \fill[teal,opacity=0.10] (210:0.95) circle (\r);
+  \fill[warn,opacity=0.10] (330:0.95) circle (\r);
+  \draw[accent,thick] (90:0.95) circle (\r);
+  \draw[teal,thick] (210:0.95) circle (\r);
+  \draw[warn,thick] (330:0.95) circle (\r);
+  \node[text=accent] at (90:1.75) {$p_1$};
+  \node[text=teal] at (210:1.75) {$p_2$};
+  \node[text=warn] at (330:1.75) {$p_3$};
+  \node at (150:0.82) {$d_1$};
+  \node at (30:0.82) {$d_2$};
+  \node at (270:0.82) {$d_3$};
+  \node at (0,0) {$d_4$};
+\end{tikzpicture}
+\end{minipage}%
+\hfill
+\begin{minipage}[c]{0.6\linewidth}
+\centering
+\small
+\begin{tabular*}{\linewidth}{@{\extracolsep{\fill}}llcc@{}}
+  \toprule
+  Przekłamany bit & Naruszone okręgi & $s_3 s_2 s_1$ & $S$ \\
+  \midrule
+  $p_1$ (poz.~1) & {\color{accent}$p_1$}                                         & $001$ & 1 \\
+  $p_2$ (poz.~2) & {\color{teal}$p_2$}                                           & $010$ & 2 \\
+  $d_1$ (poz.~3) & {\color{accent}$p_1$}, {\color{teal}$p_2$}                    & $011$ & 3 \\
+  $p_3$ (poz.~4) & {\color{warn}$p_3$}                                           & $100$ & 4 \\
+  $d_2$ (poz.~5) & {\color{accent}$p_1$}, {\color{warn}$p_3$}                    & $101$ & 5 \\
+  $d_3$ (poz.~6) & {\color{teal}$p_2$}, {\color{warn}$p_3$}                      & $110$ & 6 \\
+  $d_4$ (poz.~7) & {\color{accent}$p_1$}, {\color{teal}$p_2$}, {\color{warn}$p_3$} & $111$ & 7 \\
+  \bottomrule
+\end{tabular*}
+\end{minipage}
+\caption{Bity parzystości Hamminga (7,4) jako trzy przecinające się zbiory (po lewej). Przekłamanie
+jednego bitu narusza parzystość dokładnie tych okręgów, w których ten bit leży; zbiór naruszonych
+okręgów, zapisany binarnie, jest numerem przekłamanej pozycji (po prawej).}
+\label{fig:venn}
+\end{szerokirys}
+
+Równoważnie słowo kodowe to $c = mG$ nad ciałem $\mathrm{GF}(2)$, gdzie wierszami macierzy
+generującej są słowa kodowe wiadomości $1000$, $0100$, $0010$ i $0001$:
+\begin{equation}
+  G = \begin{pmatrix}
+    1&1&1&0&0&0&0\\
+    1&0&0&1&1&0&0\\
+    0&1&0&1&0&1&0\\
+    1&1&0&1&0&0&1
+  \end{pmatrix}.
+\end{equation}
+
+\subsection{Dekodowanie syndromowe}
+
+Kolumna $i$ macierzy kontroli parzystości $H$ jest zapisem binarnym numeru pozycji $i$ (najmłodszy bit
+w pierwszym wierszu):
+\begin{equation}
+  H = \begin{pmatrix}
+    1&0&1&0&1&0&1\\
+    0&1&1&0&0&1&1\\
+    0&0&0&1&1&1&1
+  \end{pmatrix}, \qquad G H^{\mathsf T} = 0 .
+\end{equation}
+Dla odebranego słowa $r = c \oplus e$ syndrom $s = H r^{\mathsf T} = H e^{\mathsf T}$ zależy wyłącznie
+od wzorca błędu $e$. Odczytujemy go jako liczbę $S = s_1 + 2 s_2 + 4 s_3$. Dla $S = 0$ dekoder przyjmuje
+słowo bez zmian, dla $S \neq 0$ odwraca bit na pozycji $S$, po czym odczytuje wiadomość z pozycji
+3, 5, 6 i 7.
+
+\begin{twierdzenie}
+\label{tw:pojedynczy}
+Dekoder syndromowy Hamminga (7,4) poprawia każdy błąd pojedynczy.
+\end{twierdzenie}
+\begin{proof}
+Dla $e = e_i$ (jedynka na pozycji $i$) syndrom $He_i^{\mathsf T}$ jest $i$-tą kolumną $H$, czyli zapisem
+binarnym liczby $i$. Zatem $S = i$ i dekoder odwraca dokładnie przekłamany bit.
+\end{proof}
+
+\begin{przyklad}
+Wiadomość $1001$ kodujemy jako \code{0011001}. Jeśli w kanale przekłamie się bit~6, odbieramy
+\code{0011011}. Jedynki stoją na pozycjach 3, 4, 6 i 7, zatem $S = 3 \oplus 4 \oplus 6 \oplus 7 = 6$.
+Dekoder odwraca bit~6 i odtwarza wiadomość $1001$.
+\end{przyklad}
+
+\begin{stwierdzenie}
+\label{tw:podwojny}
+Każdy błąd podwójny w słowie Hamminga (7,4) prowadzi do zdekodowania niewłaściwej wiadomości, którą
+dekoder raportuje jako poprawioną.
+\end{stwierdzenie}
+\begin{proof}
+Dla $e = e_i \oplus e_j$, $i \neq j$, syndrom wynosi $S = i \oplus j \notin \{0, i, j\}$. Dekoder odwraca
+bit $S$, otrzymując słowo $c \oplus e_i \oplus e_j \oplus e_S$. Ponieważ $i \oplus j \oplus S = 0$,
+wektor $e_i \oplus e_j \oplus e_S$ jest niezerowym słowem kodowym, więc wynik jest innym słowem kodowym
+niż $c$, a różne słowa kodowe odpowiadają różnym wiadomościom.
+\end{proof}
+
+\subsection{Prawdopodobieństwo poprawnego odtworzenia piksela}
+
+Blok dekoduje się poprawnie wtedy i tylko wtedy, gdy przekłamany został co najwyżej jeden z jego
+siedmiu bitów (tw.~\ref{tw:pojedynczy} i stw.~\ref{tw:podwojny}). Piksel składa się z dwóch bloków,
+zatem w kanale BSC
+\begin{equation}
+  P_{\text{blok}} = (1-p)^7 + 7p(1-p)^6, \qquad
+  P_{\text{piksel}}^{(7,4)} = P_{\text{blok}}^2 .
+  \label{eq:hamming}
+\end{equation}
+Porównanie wzorów~\eqref{eq:bezkodu} i~\eqref{eq:hamming} przedstawiają rys.~\ref{fig:wykres}
+i tab.~\ref{tab:wartosci}. Ceną poprawy jest narzut $75\,\%$: 14 przesyłanych bitów na piksel zamiast 8.
+
+\begin{szerokirys}
+\centering
+\begin{adjustbox}{max width=\linewidth}
+\begin{tikzpicture}
+\begin{axis}[
+    width=\linewidth, height=6.6cm,
+    xmode=log, ymode=log,
+    xmin=1e-4, xmax=0.3, ymin=1e-5, ymax=100,
+    xlabel={prawdopodobieństwo przekłamania bitu $p$},
+    ylabel={błędne piksele [\%]},
+    label style={font=\small}, tick label style={font=\footnotesize},
+    grid=major, major grid style={draw=black!12},
+    axis line style={draw=black!60}, tick style={draw=black!60},
+    legend style={draw=none,fill=white,fill opacity=0.85,text opacity=1,font=\small,at={(0.03,0.97)},anchor=north west},
+    legend cell align=left,
+    samples=120, domain=1e-4:0.3,
+    declare function={fb(\x)=21*\x^2*(1-\x)^5+35*\x^3*(1-\x)^4+35*\x^4*(1-\x)^3+21*\x^5*(1-\x)^2+7*\x^6*(1-\x)+\x^7;},
+  ]
+  \addplot[very thick,warn] {100*(1-(1-x)^8)};
+  \addlegendentry{bez kodowania, wzór~\eqref{eq:bezkodu}}
+  \addplot[very thick,accent] {100*fb(x)*(2-fb(x))};
+  \addlegendentry{Hamming (7,4), wzór~\eqref{eq:hamming}}
+  \draw[densely dashed,black!40] (axis cs:0.01,1e-5) -- (axis cs:0.01,100);
+\end{axis}
+\end{tikzpicture}
+\end{adjustbox}
+\caption{Odsetek błędnych pikseli w kanale BSC w zależności od $p$ (obie osie logarytmiczne).
+Linia przerywana oznacza $p = 0{,}01$.}
+\label{fig:wykres}
+\end{szerokirys}
+
+\begin{szerokatab}
+\centering
+\caption{Odsetek błędnych pikseli w kanale BSC wyznaczony ze wzorów~\eqref{eq:bezkodu} i~\eqref{eq:hamming}.}
+\label{tab:wartosci}
+\begin{tabular*}{\linewidth}{@{\extracolsep{\fill}}lrrc@{}}
+  \toprule
+  $p$ & bez kodowania & Hamming (7,4) & bity na piksel \\
+  \midrule
+  $0{,}001$ & $0{,}80\,\%$  & $0{,}004\,\%$ & 8 / 14 \\
+  $0{,}01$  & $7{,}73\,\%$  & $0{,}41\,\%$  & 8 / 14 \\
+  $0{,}05$  & $33{,}66\,\%$ & $8{,}68\,\%$  & 8 / 14 \\
+  $0{,}1$   & $56{,}95\,\%$ & $27{,}70\,\%$ & 8 / 14 \\
+  \bottomrule
+\end{tabular*}
+\end{szerokatab}
+
+\begin{uwaga}
+Dodanie bitu parzystości całego słowa $p_0$ daje rozszerzony kod Hamminga (8,4) o odległości
+minimalnej $d = 4$~\cite{lin2004}. Kod ten (SECDED) poprawia jeden błąd i wykrywa, bez poprawiania,
+dowolne dwa błędy w bloku, natomiast trzech i więcej błędów w ogólności nie wykrywa. Jest on
+przedmiotem kamienia milowego KM2.
+\end{uwaga}
+
+%======================================================================
+\section{Architektura systemu}
+\label{sec:architektura}
+%======================================================================
+
+System składa się z backendu w .NET~10 podzielonego na cztery warstwy oraz frontendu w Angularze
+(rys.~\ref{fig:architektura}, tab.~\ref{tab:komponenty}). Całość uruchamia .NET Aspire jednym
+poleceniem \code{aspire run}. Wszystkie algorytmy kodowania i szumu znajdują się w projekcie
+\code{Core}, który nie ma żadnych zależności, dzięki czemu można je testować w izolacji.
+
+\begin{szerokirys}
+\centering
+\begin{adjustbox}{width=\linewidth}
+\begin{tikzpicture}[node distance=4.5mm,
+    layer/.style={box,minimum width=9.6cm,minimum height=11mm,align=left,font=\small},
+    dep/.style={-{Stealth[length=2.4mm]},thick,draw=muted}]
+  \node[layer] (api) {{\sffamily\bfseries ImageTransmission.Api}\\[1pt]{\color{muted}Minimal API -- punkty końcowe \code{/api}}};
+  \node[layer,below=of api] (infra) {{\sffamily\bfseries ImageTransmission.Infrastructure}\\[1pt]{\color{muted}implementacje usług, obsługa obrazów (ImageSharp)}};
+  \node[layer,below=of infra] (app) {{\sffamily\bfseries ImageTransmission.Application}\\[1pt]{\color{muted}interfejsy usług -- przypadki użycia}};
+  \node[layer,below=of app,fill=accentlight,draw=accent,thick] (core) {{\sffamily\bfseries\color{accent} ImageTransmission.Core}\\[1pt]{\color{muted}modele, kodeki, modele szumu -- bez zależności}};
+  \node[box,minimum width=3.3cm,align=left,font=\small,anchor=north east] (fe) at ([xshift=-14mm]api.north west)
+    {{\color{accent}\faDesktop}\ {\sffamily\bfseries Frontend}\\[1pt]{\color{muted}Angular, Tailwind CSS}\\{\color{muted}wgrywanie, parametry,}\\{\color{muted}porównanie, metryki}};
+  \draw[dep] (fe.east|-api.west) -- node[above,font=\sffamily\scriptsize,text=muted] {HTTP} (api.west);
+  \draw[dep] (api) -- (infra); \draw[dep] (infra) -- (app); \draw[dep] (app) -- (core);
+  \begin{scope}[on background layer]
+    \node[draw=accent!40,dashed,rounded corners=5pt,fill=accentlight!35,inner sep=9pt,fit=(fe)(api)(core)] (host) {};
+  \end{scope}
+  \node[anchor=south west,font=\sffamily\small\bfseries,text=accent,inner sep=3pt] at (host.north west)
+    {\faServer\ .NET Aspire AppHost};
+\end{tikzpicture}
+\end{adjustbox}
+\caption{Architektura systemu. Strzałki oznaczają zależność między projektami; \code{Core} nie zależy
+od żadnego innego projektu.}
+\label{fig:architektura}
+\end{szerokirys}
+
+\begin{szerokatab}
+\centering
+\caption{Komponenty systemu i ich odpowiedzialności.}
+\label{tab:komponenty}
+\small
+\begin{tabularx}{\linewidth}{@{}l l X@{}}
+  \toprule
+  Komponent & Technologia & Odpowiedzialność \\
+  \midrule
+  AppHost        & .NET Aspire               & uruchamia API i frontend, kontrola stanu, wykrywanie usług \\
+  Api            & ASP.NET Core Minimal API  & punkty końcowe HTTP, walidacja żądań \\
+  Application    & interfejsy C\#            & kontrakty przypadków użycia: obrazy, symulacje, eksperymenty, eksport \\
+  Infrastructure & C\#, SixLabors.ImageSharp & implementacje kontraktów, odczyt i zapis plików obrazów \\
+  Core           & C\#, bez pakietów         & wspólne modele, kontrakt kodeka, kodeki, modele szumu \\
+  Frontend       & Angular, Tailwind CSS     & wgrywanie obrazu, parametry symulacji, porównanie obrazów, metryki \\
+  \bottomrule
+\end{tabularx}
+\end{szerokatab}
+
+\subsection{Potok transmisji}
+
+Przetwarzanie pojedynczego obrazu przebiega w siedmiu krokach:
+\begin{enumerate}[label=(\arabic*)]
+  \item obraz jest wczytywany i konwertowany do 8-bitowej skali szarości;
+  \item piksele trafiają do strumienia bitów, a szerokość, wysokość i pierwotna długość danych są
+        przechowywane osobno i nigdy nie podlegają szumowi;
+  \item strumień jest dzielony na $k$-bitowe wiadomości (ostatnia w razie potrzeby uzupełniana),
+        a każda wiadomość kodowana do $n$-bitowego słowa;
+  \item szum kanału odwraca bity wyłącznie w zakodowanym strumieniu, nie zmieniając jego długości;
+  \item każdy odebrany blok jest dekodowany do wiadomości i statusu bloku;
+  \item uzupełnienie jest usuwane, a piksele składane w obraz o zapamiętanym rozmiarze;
+  \item obraz oryginalny, przesłany bez korekcji i zdekodowany są porównywane, a metryki obliczane.
+\end{enumerate}
+
+\subsection{Interfejs HTTP}
+
+Frontend komunikuje się z backendem przez punkty końcowe zestawione w tab.~\ref{tab:api}. Punkty związane
+z eksperymentami, eksportem i obszarami błędów zostaną w pełni wykorzystane w kolejnych etapach.
+
+\begin{szerokatab}
+\centering
+\caption{Punkty końcowe interfejsu HTTP.}
+\label{tab:api}
+\small
+\begin{tabularx}{\linewidth}{@{}l X@{}}
+  \toprule
+  Punkt końcowy & Przeznaczenie \\
+  \midrule
+  \code{GET /api/catalog/codecs}, \code{/noise-models}   & dostępne kody i modele szumu \\
+  \code{POST /api/images/grayscale}                      & wgranie obrazu i konwersja do skali szarości \\
+  \code{POST /api/simulations}                           & uruchomienie pojedynczej symulacji \\
+  \code{GET /api/simulations/\{id\}/images/\{variant\}}  & obraz oryginalny, bez korekcji lub zdekodowany \\
+  \code{GET /api/simulations/\{id\}/errors}              & obszary z wykrytymi, nienaprawialnymi błędami \\
+  \code{POST /api/experiments}                           & porównanie kodów dla wielu poziomów szumu i ziaren \\
+  \code{POST /api/simulations/\{id\}/exports}            & eksport wyników do JSON, CSV lub PNG \\
+  \bottomrule
+\end{tabularx}
+\end{szerokatab}
+
+%======================================================================
+\section{Implementacja}
+\label{sec:implementacja}
+%======================================================================
+
+\subsection{Kolejność bitów}
+
+Piksel jest 8-bitową wartością jasności zapisywaną od najstarszego bitu i dzielony na dwie 4-bitowe
+wiadomości, począwszy od starszego półbajtu. Bity wiadomości $d_1 d_2 d_3 d_4$ mają indeksy 0--3, bity
+słowa kodowego indeksy 0--6 (pozycja $i$ odpowiada indeksowi $i-1$), a indeks~0 jest przesyłany jako
+pierwszy. Przykład przedstawia rys.~\ref{fig:piksel}.
+
+\begin{szerokirys}
+\centering
+\begin{adjustbox}{width=\linewidth}
+\begin{tikzpicture}[x=6.4mm,y=6.4mm]
+  \node[anchor=east] at (-0.8,0) {piksel $150$};
+  \foreach \b [count=\i from 0] in {1,0,0,1,0,1,1,0} {
+    \pgfmathsetmacro{\x}{\i + (\i>3)*0.5}
+    \node[bitc] at (\x,0) {\b};
+  }
+  \draw[decorate,decoration={brace,mirror,amplitude=4pt},muted] (-0.45,-0.65) -- (3.45,-0.65)
+    node[midway,below=5pt,font=\footnotesize,text=muted] {starszy półbajt $1001$};
+  \draw[decorate,decoration={brace,mirror,amplitude=4pt},muted] (4.05,-0.65) -- (7.95,-0.65)
+    node[midway,below=5pt,font=\footnotesize,text=muted] {młodszy półbajt $0110$};
+  \foreach \k [count=\i from 0] in {1,...,7} {\node[font=\tiny,text=muted] at (11.5+\i,2.1) {\k};}
+  \foreach \b/\p [count=\i from 0] in {0/1,0/1,1/0,1/1,0/0,0/0,1/0} {
+    \ifnum\p=1 \node[bitp] at (11.5+\i,1.2) {\b}; \else \node[bitc] at (11.5+\i,1.2) {\b}; \fi
+  }
+  \foreach \b/\p [count=\i from 0] in {1/1,1/1,0/0,0/1,1/0,1/0,0/0} {
+    \ifnum\p=1 \node[bitp] at (11.5+\i,-1.2) {\b}; \else \node[bitc] at (11.5+\i,-1.2) {\b}; \fi
+  }
+  \draw[arr] (8.5,0.25) to[out=30,in=180] (10.8,1.2);
+  \draw[arr] (8.5,-0.25) to[out=-30,in=180] (10.8,-1.2);
+\end{tikzpicture}
+\end{adjustbox}
+\caption{Piksel o jasności 150 jest przesyłany jako dwa słowa kodowe, łącznie 14 bitów. Wyróżniono
+bity parzystości (pozycje 1, 2 i 4).}
+\label{fig:piksel}
+\end{szerokirys}
+
+\subsection{Wspólny kontrakt kodeków}
+
+Wszystkie kody, łącznie z transmisją bez kodowania, implementują jeden interfejs (rys.~\ref{lst:kontrakt}).
+Dzięki temu potok i eksperymenty traktują je w identyczny sposób.
+
+\begin{szerokirys}
+\begin{lstlisting}[language={[Sharp]C}]
+public interface IErrorCorrectingCode
+{
+    string Id { get; }              // "uncoded", "hamming74", ...
+    int MessageLength { get; }      // k
+    int CodewordLength { get; }     // n
+    bool[] Encode(ReadOnlySpan<bool> message);
+    BlockDecodeResult Decode(ReadOnlySpan<bool> received);
+}
+
+public enum BlockDecodeStatus { NoErrorDetected, Corrected, DetectedUncorrectable }
+
+public sealed record BlockDecodeResult(
+    bool[] Message, BlockDecodeStatus Status, IReadOnlyList<int> CorrectedBitIndexes);
+\end{lstlisting}
+\caption{Kontrakt kodeka w języku C\#.}
+\label{lst:kontrakt}
+\end{szerokirys}
+
+\begin{uwaga}
+Status bloku opisuje to, co dekoder \emph{zaobserwował}, a nie poprawność wyniku. Zgodnie ze
+stw.~\ref{tw:podwojny} blok oznaczony jako \code{Corrected} może zawierać błędną wiadomość. Takie
+niewykryte błędy ujawnia dopiero porównanie z oryginałem, dlatego wizualizacja błędów w interfejsie
+pokazuje wyłącznie bloki wykryte jako nienaprawialne.
+\end{uwaga}
+
+\subsection{Transmisja bez kodowania}
+
+Klasa \code{UncodedCode} przesyła jeden 8-bitowy piksel na blok bez nadmiarowości ($k = n = 8$).
+Nie wykrywa ani nie poprawia błędów i zawsze zwraca status \code{NoErrorDetected}. Stanowi punkt
+odniesienia dla wszystkich porównań.
+
+\subsection{Modele szumu}
+\label{sec:szum}
+
+Modele szumu implementują interfejs \code{IChannelNoise}: odwracają bity zakodowanego strumienia
+w miejscu i zwracają pozycje przekłamań, nie zmieniając długości strumienia.
+
+\paragraph{Błędy niezależne}
+Bit jest odwracany, gdy liczba wylosowana z przedziału $[0,1)$ jest mniejsza od $p$. Dla każdego bitu
+losowana jest dokładnie jedna liczba, więc wynik zależy wyłącznie od ziarna i długości strumienia.
+Model ten realizuje kanał BSC.
+
+\paragraph{Błędy grupowe}
+Każda z $c$ paczek odwraca $L$ kolejnych bitów, zaczynając od pozycji wylosowanej jednostajnie ze
+zbioru $\{0,\dots,n-L\}$. Nakładające się paczki są łączone, więc bit objęty dwukrotnie nie zostaje
+przywrócony, a paczka dłuższa niż strumień obejmuje cały strumień. Jak pokazuje rys.~\ref{fig:szum},
+ta sama liczba przekłamań może mieć zupełnie inny skutek w zależności od modelu.
+
+\begin{szerokirys}
+\centering
+\begin{adjustbox}{width=\linewidth}
+\begin{tikzpicture}[x=4.15mm,y=5.6mm,
+    b/.style={draw=rule,minimum size=3.8mm,inner sep=0pt,fill=white},
+    e/.style={draw=warn,minimum size=3.8mm,inner sep=0pt,fill=warn!40}]
+  \node[anchor=east,font=\small,align=right] at (-1,0) {niezależne\\[-1pt]{\scriptsize\color{good}2 bloki po 1 błędzie}};
+  \node[anchor=east,font=\small,align=right] at (-1,-1.8) {grupowe\\[-1pt]{\scriptsize\color{warn}3 błędy w bloku 2}};
+  \foreach \i in {0,...,27} {
+    \pgfmathtruncatemacro{\blk}{\i/7}
+    \pgfmathsetmacro{\x}{\i+\blk*0.6}
+    \ifnum\i=4 \node[e] at (\x,0) {}; \else \ifnum\i=17 \node[e] at (\x,0) {}; \else \node[b] at (\x,0) {}; \fi\fi
+    \pgfmathtruncatemacro{\inb}{(\i>8)*(\i<12)}
+    \ifnum\inb=1 \node[e] at (\x,-1.8) {}; \else \node[b] at (\x,-1.8) {}; \fi
+  }
+  \foreach \k/\lab in {0/1,1/2,2/3,3/4} {
+    \node[font=\scriptsize,text=muted] at ({\k*7.6+3},1.1) {blok \lab};
+  }
+\end{tikzpicture}
+\end{adjustbox}
+\caption{Trzy przekłamane bity w strumieniu czterech słów Hamminga (7,4). Przy błędach niezależnych
+oba bloki z błędem zostają poprawione; paczka błędów w jednym bloku przekracza możliwości kodu.}
+\label{fig:szum}
+\end{szerokirys}
+
+\paragraph{Powtarzalność}
+Każda symulacja korzysta z generatora pseudolosowego z ziarnem. Gdy użytkownik nie poda ziarna, jest
+ono losowane i zwracane razem z wynikami, więc każdy przebieg można odtworzyć. Konstruktor
+\code{new Random(seed)} w .NET używa algorytmu, którego ciąg jest stabilny między wersjami środowiska
+uruchomieniowego.
+
+%======================================================================
+\section{Weryfikacja}
+\label{sec:weryfikacja}
+%======================================================================
+
+Testy kodeków są wyczerpujące: zamiast losować przypadki, obejmują każdą wiadomość i każdy wzorzec błędu
+danej wagi. Kodek jest wyszukiwany po identyfikatorze, więc ten sam zestaw weryfikuje dowolną
+implementację kontraktu z rys.~\ref{lst:kontrakt}. Zestaw testów dla kodu Hamminga (7,4) przedstawia
+tab.~\ref{tab:testy}, a wzorcowe słowa kodowe -- tab.~\ref{tab:slowa}. Słowa te zostały niezależnie
+wyznaczone osobną implementacją w języku Python.
+
+\begin{szerokatab}
+\centering
+\caption{Wyczerpujący zestaw testów kodu Hamminga (7,4).}
+\label{tab:testy}
+\small
+\begin{tabularx}{\linewidth}{@{}X r l@{}}
+  \toprule
+  Właściwość & Przypadki & Oczekiwany wynik \\
+  \midrule
+  kodowanie zgodne z tab.~\ref{tab:slowa}, dekodowanie bez błędu & $16$ & wiadomość, \code{NoErrorDetected} \\
+  każdy błąd pojedynczy w każdej wiadomości (tw.~\ref{tw:pojedynczy}) & $16 \cdot 7 = 112$ & wiadomość, \code{Corrected} \\
+  każdy błąd podwójny w każdej wiadomości (stw.~\ref{tw:podwojny}) & $16 \cdot 21 = 336$ & błędna wiadomość, \code{Corrected} \\
+  odległość minimalna & $\binom{16}{2} = 120$ par & $d = 3$ \\
+  niepoprawne długości bloków & $4$ & wyjątek \code{ArgumentException} \\
+  \bottomrule
+\end{tabularx}
+\end{szerokatab}
+
+\begin{szerokatab}
+\centering
+\caption{Wzorcowe słowa kodowe Hamminga (7,4) w kolejności bitów $p_1 p_2 d_1 p_3 d_2 d_3 d_4$.}
+\label{tab:slowa}
+\small
+\begin{tabular*}{\linewidth}{@{\extracolsep{\fill}}cccc@{}}
+  \toprule
+  wiadomość & słowo kodowe & wiadomość & słowo kodowe \\
+  \midrule
+  \code{0000} & \code{0000000} & \code{1000} & \code{1110000} \\
+  \code{0001} & \code{1101001} & \code{1001} & \code{0011001} \\
+  \code{0010} & \code{0101010} & \code{1010} & \code{1011010} \\
+  \code{0011} & \code{1000011} & \code{1011} & \code{0110011} \\
+  \code{0100} & \code{1001100} & \code{1100} & \code{0111100} \\
+  \code{0101} & \code{0100101} & \code{1101} & \code{1010101} \\
+  \code{0110} & \code{1100110} & \code{1110} & \code{0010110} \\
+  \code{0111} & \code{0001111} & \code{1111} & \code{1111111} \\
+  \bottomrule
+\end{tabular*}
+\end{szerokatab}
+
+Zestaw obejmuje także kontrole rozszerzonego kodu Hamminga (8,4) przewidziane na KM2: wszystkie
+$16 \cdot 8 = 128$ błędów pojedynczych (łącznie z bitem parzystości całego słowa) mają zostać
+poprawione, wszystkie $16 \cdot 28 = 448$ błędów podwójnych wykryte, a wszystkie $16 \cdot 56 = 896$
+błędów potrójnych -- zgodnie z teorią -- błędnie poprawione. Testy szumu i transmisji bez kodowania
+(36 przypadków) sprawdzają m.in. empiryczną częstość błędów w granicach sześciu odchyleń standardowych
+od $np$, determinizm przy stałym ziarnie, ciągłość paczek błędów i obsługę paczek nakładających się.
+Testy kodu Hamminga (7,4), modeli szumu i transmisji bez kodowania przechodzą w całości; testy kodu
+(8,4) zostaną włączone wraz z jego implementacją w KM2.
+
+%======================================================================
+\section{Podsumowanie i dalsze prace}
+%======================================================================
+
+Kamień milowy KM1 został zrealizowany w całości. Aplikacja wczytuje obraz, konwertuje go do 8-bitowej
+skali szarości, bezstratnie zamienia piksele na strumień bitów, koduje go kodem Hamminga (7,4)
+i odtwarza obraz po dekodowaniu. Kod został opisany teoretycznie i zweryfikowany testami
+wyczerpującymi, a frontend jest połączony z rzeczywistym potokiem transmisji. Przygotowano również
+modele szumu kanału, które zostaną udostępnione użytkownikowi w kolejnym etapie.
+
+\subsection{Kamień milowy KM2: oba kody Hamminga i modele szumu}
+
+\begin{itemize}
+  \item implementacja rozszerzonego kodu Hamminga (8,4) z dekoderem SECDED oraz rozróżnianiem bloków
+        poprawionych, wykrytych jako nienaprawialne i nieoznaczonych;
+  \item podłączenie modeli szumu niezależnego (prawdopodobieństwo $p$) i grupowego (długość i liczba
+        paczek) do symulacji, z powtarzalnym ziarnem losowości;
+  \item rekonstrukcja obrazu przesłanego bez kodowania oraz obrazu zaszumionego bez korekcji;
+  \item metryki jakości: nadmiarowość i narzut kodowania, odsetek błędnych pikseli oraz średni
+        bezwzględny błąd jasności;
+  \item interfejs porównujący obok siebie obraz oryginalny, przesłany bez korekcji i zdekodowany,
+        z metrykami, nakładką obszarów z wykrytymi błędami nienaprawialnymi i pobieraniem obrazów;
+  \item testy obu kodów dla obu modeli szumu, testy powtarzalności wyników oraz testy frontendu;
+  \item weryfikacja, że aplikacja nie przypisuje kodom większych możliwości wykrywania i korekcji,
+        niż wynika to z teorii.
+\end{itemize}
+
+\subsection{Etap końcowy: kod BCH i eksperymenty}
+
+\begin{itemize}
+  \item dobór parametrów kodu BCH (np.\ BCH(15,7)), opis jego zdolności korekcyjnej oraz
+        implementacja kodera i dekodera zgodnych ze wspólnym kontraktem~\cite{lin2004,moon2005};
+  \item powtarzalne eksperymenty dla wielu poziomów szumu i ziaren, porównujące transmisję bez
+        kodowania, Hamminga (7,4), Hamminga (8,4) i BCH na tych samych obrazach;
+  \item wykresy i tabele odsetka błędnych pikseli, średniego błędu jasności i nadmiarowości
+        oraz eksport wyników do CSV lub JSON;
+  \item analiza ograniczeń korekcji, w szczególności dla błędów grupowych;
+  \item widok porównania eksperymentów w interfejsie oraz eksport raportów;
+  \item raport końcowy, prezentacja i instrukcja uruchomienia projektu.
+\end{itemize}
+
+%======================================================================
+\begin{thebibliography}{9}
+\setlength{\itemsep}{2pt}
+\small
+
+\bibitem{hamming1950}
+R.~W. Hamming.
+\newblock Error detecting and error correcting codes.
+\newblock \emph{Bell System Technical Journal}, 29(2):147--160, 1950.
+
+\bibitem{lin2004}
+S.~Lin, D.~J. Costello.
+\newblock \emph{Error Control Coding}.
+\newblock Wyd.~2. Pearson Prentice Hall, 2004.
+
+\bibitem{macwilliams1977}
+F.~J. MacWilliams, N.~J.~A. Sloane.
+\newblock \emph{The Theory of Error-Correcting Codes}.
+\newblock North-Holland, 1977.
+
+\bibitem{moon2005}
+T.~K. Moon.
+\newblock \emph{Error Correction Coding: Mathematical Methods and Algorithms}.
+\newblock Wiley, 2005.
+
+\bibitem{shannon1948}
+C.~E. Shannon.
+\newblock A mathematical theory of communication.
+\newblock \emph{Bell System Technical Journal}, 27(3):379--423, 1948.
+
+\end{thebibliography}

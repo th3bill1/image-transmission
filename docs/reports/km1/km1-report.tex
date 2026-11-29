@@ -1,0 +1,129 @@
+% Raport KM1 (KOMA-Script, Source Serif / Source Sans).
+% Kompilacja: latexmk -lualatex km1-report.tex
+\documentclass[fontsize=10.5pt,a4paper,parskip=half-,headings=normal,captions=tableheading]{scrartcl}
+
+\usepackage[polish]{babel}
+\usepackage{fontspec}
+\usepackage{unicode-math}
+\setmainfont{SourceSerif4}[Extension=.otf,UprightFont=*-Regular,ItalicFont=*-RegularIt,
+  BoldFont=*-Semibold,BoldItalicFont=*-SemiboldIt]
+\setsansfont{SourceSans3}[Extension=.otf,UprightFont=*-Regular,ItalicFont=*-RegularIt,
+  BoldFont=*-Semibold,BoldItalicFont=*-SemiboldIt,Scale=1.04]
+\setmonofont{SourceCodePro}[Extension=.otf,UprightFont=*-Regular,BoldFont=*-Semibold,Scale=0.86]
+\setmathfont{Libertinus Math}
+\setmathfont{SourceSerif4-Regular.otf}[range={up/{latin,Latin,num}}]
+\setmathfont{SourceSerif4-RegularIt.otf}[range={it/{latin,Latin}}]
+\newfontfamily\tytulowy{SourceSans3}[Extension=.otf,UprightFont=*-Semibold]
+\linespread{1.16}
+
+\usepackage[a4paper,top=2.7cm,bottom=2.8cm,left=2.4cm,right=2.4cm,headheight=15pt,headsep=1.5cm]{geometry}
+\usepackage[protrusion=true,expansion=true]{microtype}
+\usepackage{amsthm}
+
+\input{km1-wspolne}
+
+%---------------------------------------------------------------------- twierdzenia: wyraźna główka, prosty tekst
+\newtheoremstyle{czytelny}{0.9\baselineskip}{0.9\baselineskip}{\normalfont}{0pt}
+  {\sffamily\bfseries\color{accent}}{.}{0.5em}{}
+\theoremstyle{czytelny}
+\newtheorem{twierdzenie}{Twierdzenie}
+\newtheorem{stwierdzenie}[twierdzenie]{Stwierdzenie}
+\newtheorem{definicja}{Definicja}
+\newtheorem{przyklad}{Przykład}
+\newtheorem{uwaga}{Uwaga}
+\makeatletter
+\renewenvironment{proof}[1][\proofname]{\par\pushQED{\qed}\normalfont\topsep4pt\trivlist
+  \item[\hskip\labelsep\sffamily\bfseries\color{muted}#1.]\ignorespaces}{\popQED\endtrivlist\@endpefalse}
+\makeatother
+\renewcommand{\qedsymbol}{\textcolor{muted}{\ensuremath{\mdlgblksquare}}}
+
+\newenvironment{szerokirys}{\begin{figure}[htbp]\centering}{\end{figure}}
+\newenvironment{szerokatab}{\begin{table}[htbp]\centering}{\end{table}}
+
+%---------------------------------------------------------------------- tabele, listy, kod
+\renewcommand{\arraystretch}{1.32}
+\setlength{\aboverulesep}{0.5ex}
+\setlength{\belowrulesep}{0.6ex}
+\setlist{itemsep=3pt,topsep=4pt,parsep=0pt}
+\setlist[itemize]{label={\color{accent}\textbullet}}
+\lstset{basicstyle=\ttfamily\small,commentstyle=\color{muted},frame=none,backgroundcolor=\color{accentlight!55},
+  xleftmargin=0.8em,xrightmargin=0.8em,aboveskip=6pt,belowskip=2pt,
+  framexleftmargin=0.8em,framexrightmargin=0.8em,framextopmargin=5pt,framexbottommargin=5pt}
+
+%---------------------------------------------------------------------- nagłówki i podpisy
+\setkomafont{disposition}{\sffamily\bfseries\color{black!88}}
+\setkomafont{section}{\Large}
+\setkomafont{subsection}{\large}
+\setkomafont{paragraph}{\sffamily\bfseries}
+\renewcommand*{\sectionformat}{\textcolor{accent}{\thesection}\hspace{0.7em}}
+\renewcommand*{\subsectionformat}{\textcolor{accent}{\thesubsection}\hspace{0.6em}}
+\RedeclareSectionCommand[beforeskip=1.8\baselineskip,afterskip=0.6\baselineskip]{section}
+\RedeclareSectionCommand[beforeskip=1.3\baselineskip,afterskip=0.4\baselineskip]{subsection}
+\RedeclareSectionCommand[beforeskip=0.8\baselineskip,afterskip=-0.6em]{paragraph}
+
+\setkomafont{captionlabel}{\sffamily\bfseries\color{accent}}
+\setkomafont{caption}{\sffamily\small\color{black!80}}
+\setcapindent{0pt}
+\renewcommand*{\captionformat}{.\enskip}
+\renewcommand{\tabularxcolumn}[1]{>{\raggedright\arraybackslash}p{#1}}
+\setcapwidth[l]{\textwidth}
+\renewcaptionname{polish}{\figurename}{Rys.}
+\renewcaptionname{polish}{\tablename}{Tab.}
+\setlength{\textfloatsep}{1.6\baselineskip plus 0.4\baselineskip}
+\setlength{\floatsep}{1.4\baselineskip}
+\renewcommand{\topfraction}{0.85}
+\renewcommand{\bottomfraction}{0.6}
+\renewcommand{\textfraction}{0.12}
+\renewcommand{\floatpagefraction}{0.8}
+\setcounter{topnumber}{3}
+\setcounter{totalnumber}{4}
+
+\usepackage[automark]{scrlayer-scrpage}
+\clearpairofpagestyles
+\ihead{\sffamily\footnotesize\color{muted}\tytulkrotki}
+\ohead{\sffamily\footnotesize\color{muted}Wojciech Wójcik, Ola Wieczorek, Hubert Sobociński}
+\cfoot*{\sffamily\small\color{muted}\pagemark}
+\setkomafont{pagehead}{\normalfont}
+\KOMAoptions{headsepline=0.5pt}
+\setkomafont{headsepline}{\color{rule}}
+
+\usepackage[hidelinks]{hyperref}
+
+\begin{document}
+\thispagestyle{plain.scrheadings}
+
+%---------------------------------------------------------------------- strona tytułowa
+\newcommand{\etykieta}[1]{{\sffamily\scriptsize\bfseries\color{muted}\addfontfeatures{LetterSpace=8}\MakeUppercase{#1}}}
+
+\noindent{\sffamily\small\color{muted}Politechnika Warszawska \textperiodcentered{} Wydział Matematyki i Nauk Informacyjnych
+  \hfill \textcolor{accent}{\bfseries Raport KM1}}\par
+\vspace{0.35em}
+\noindent{\color{accent}\rule{\linewidth}{1.4pt}}\par
+\vspace{2.2em}
+
+\noindent{\raggedright\hyphenpenalty=10000\tytulowy\fontsize{27}{33}\selectfont\color{black!90}
+  Transmisja i rekonstrukcja obrazów\\ uszkodzonych podczas przesyłania\par}
+\vspace{0.6em}
+\noindent{\sffamily\Large\color{muted}Obrazy w skali szarości i kod Hamminga (7,4)\par}
+\vspace{2.2em}
+
+\noindent\begin{tabularx}{\linewidth}{@{}>{\raggedright\arraybackslash}p{0.27\linewidth}
+    >{\raggedright\arraybackslash}X >{\raggedright\arraybackslash}p{0.2\linewidth}@{}}
+  \etykieta{Autorzy} & \etykieta{Przedmiot} & \etykieta{Data} \\[2pt]
+  {\sffamily\bfseries Wojciech Wójcik\newline Ola Wieczorek\newline Hubert Sobociński} & {\sffamily \przedmiot} & {\sffamily \today} \\
+\end{tabularx}\par
+\vspace{1.6em}
+\noindent{\color{rule}\rule{\linewidth}{0.6pt}}\par
+\vspace{1.2em}
+
+\noindent{\sffamily\large\bfseries\color{black!88}Streszczenie}\par
+\vspace{0.4em}
+\streszczenietekst\par
+\vspace{1.2em}
+\noindent{\color{rule}\rule{\linewidth}{0.6pt}}\par
+\suppressfloats[t]
+\vspace{0.4em}
+
+\input{km1-tresc}
+
+\end{document}
