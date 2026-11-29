@@ -31,11 +31,11 @@ This is not the final version of work division.
 
 ### Hubert — Coding and documentation
 
-- [ ] Test all 16 possible 4-bit messages.
-- [ ] Test all 7 single-bit error positions for every message.
-- [ ] Document bit ordering, parity positions, and syndrome decoding.
+- [x] Test all 16 possible 4-bit messages.
+- [x] Test all 7 single-bit error positions for every message.
+- [x] Document bit ordering, parity positions, and syndrome decoding.
 - [ ] Verify the codec's exhaustive test suite.
-- [ ] Write KM1 report sections covering theoretical background, architecture, and implementation.
+- [x] Write KM1 report sections covering theoretical background, architecture, and implementation.
 - [ ] Prepare the KM1 presentation covering algorithms, image processing, architecture, and demonstration.
 - [ ] Review the integrated KM1 functionality and prepare milestone submission materials.
 
@@ -60,12 +60,12 @@ This is not the final version of work division.
 ### Ola — Transmission, extended Hamming, and API
 
 - [ ] Implement extended Hamming (8,4) encoder and SECDED decoder.
-- [ ] Test all messages with every single-bit error, including the overall parity bit.
-- [ ] Test detection of every double-bit error combination.
+- [x] Test all messages with every single-bit error, including the overall parity bit.
+- [x] Test detection of every double-bit error combination.
 - [ ] Return corrected, detected-but-uncorrectable, and unflagged block statuses.
-- [ ] Implement independent bit flips with configurable probability `p`.
-- [ ] Implement burst errors with configurable burst length and count.
-- [ ] Support deterministic simulations using a user-specified random seed.
+- [x] Implement independent bit flips with configurable probability `p`.
+- [x] Implement burst errors with configurable burst length and count.
+- [x] Support deterministic simulations using a user-specified random seed.
 - [ ] Apply noise only to encoded pixel bits; preserve image dimensions and original data length.
 - [ ] Implement baseline/no-code and noisy-but-uncorrected image reconstruction.
 - [ ] Calculate redundancy, incorrect-pixel percentage, and mean absolute brightness error.
@@ -75,12 +75,12 @@ This is not the final version of work division.
 
 ### Hubert — Algorithm verification and documentation
 
-- [ ] Review Hamming (7,4) and Hamming (8,4) behavior under multiple-bit errors.
+- [x] Review Hamming (7,4) and Hamming (8,4) behavior under multiple-bit errors.
 - [ ] Verify that the application does not overstate error detection or correction guarantees.
 - [ ] Verify that error overlays represent detected uncorrectable blocks rather than every actual corruption.
-- [ ] Add reference test cases for error detection and correction.
-- [ ] Document independent bit-flip and burst-error models.
-- [ ] Document Hamming (8,4), SECDED, and error-status interpretation.
+- [x] Add reference test cases for error detection and correction.
+- [x] Document independent bit-flip and burst-error models.
+- [x] Document Hamming (8,4), SECDED, and error-status interpretation.
 - [ ] Write the KM2 report draft covering algorithms, transmission models, measurements, API, and UI.
 - [ ] Prepare the KM2 presentation with implementation progress, results, and demonstrations.
 - [ ] Review KM2 results and prepare milestone submission materials.
