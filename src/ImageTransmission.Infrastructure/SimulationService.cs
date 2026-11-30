@@ -59,28 +59,33 @@ public sealed class SimulationService : ISimulationService
         int width = img.Width, height = img.Height;
         var pixels = ExtractGrayscaleBytes(img);
 
-        var codec = Codecs.GetValueOrDefault(config.Codec) ?? Codecs[CodecIds.Uncoded];
+        var codec = Codecs.GetValueOrDefault(config.Codec)
+            ?? throw new ArgumentException($"Codec '{config.Codec}' is not implemented yet.");
         var noise = ChannelNoise.Create(config.NoiseModel, config.ErrorProbability, config.BurstLength, config.BurstCount);
+
+        var (_, seed) = SimulationRandom.Create(config.RandomSeed);
 
         var originalBits = PixelConverter.ToBits(pixels);
 
         // Uncorrected: raw pixel bits through noise, no encoding
-        var (rawRandom, _) = SimulationRandom.Create(config.RandomSeed);
         var rawNoisy = (bool[])originalBits.Clone();
-        noise.Apply(rawNoisy, rawRandom);
+        noise.Apply(rawNoisy, SimulationRandom.Create(seed).Random);
         var uncorrectedPixels = PixelConverter.ToPixels(rawNoisy, pixels.Length);
 
         // Decoded: encode → noise → decode with error correction
-        var encoded = TransmissionPipeline.Encode(originalBits.AsSpan(), codec);
-        var (codecRandom, _) = SimulationRandom.Create(config.RandomSeed);
+        var encoded = TransmissionPipeline.Encode(originalBits, codec);
         var noisy = (bool[])encoded.Clone();
-        noise.Apply(noisy, codecRandom);
-        var (decodedBits, regions, corrected, uncorrectable) = DecodeAll(noisy, codec, width);
-        var decodedPixels = PixelConverter.ToPixels(decodedBits, pixels.Length);
+        noise.Apply(noisy, SimulationRandom.Create(seed).Random);
+        var decoding = DecodeAll(originalBits, noisy, codec, width);
+        var decodedPixels = PixelConverter.ToPixels(decoding.Bits, pixels.Length);
 
         int redundantBits = encoded.Length - originalBits.Length;
-        double incorrectPct = pixels.Zip(decodedPixels).Count(p => p.First != p.Second) * 100.0 / pixels.Length;
-        double mae = pixels.Zip(decodedPixels).Average(p => Math.Abs((double)p.First - p.Second));
+        double incorrectPct = pixels.Length == 0
+            ? 0
+            : pixels.Zip(decodedPixels).Count(p => p.First != p.Second) * 100.0 / pixels.Length;
+        double mae = pixels.Length == 0
+            ? 0
+            : pixels.Zip(decodedPixels).Average(p => Math.Abs((double)p.First - p.Second));
 
         var artifactImages = new Dictionary<string, byte[]>
         {
@@ -103,10 +108,15 @@ public sealed class SimulationService : ISimulationService
                 IncorrectPixelPercentage: incorrectPct,
                 MeanAbsoluteBrightnessError: mae,
                 CodingOverheadPercentage: originalBits.Length == 0 ? 0 : redundantBits * 100.0 / originalBits.Length,
-                CorrectedBlockCount: corrected,
-                UncorrectableBlockCount: uncorrectable),
-            regions.Where(r => r.Status == ErrorStatuses.Uncorrectable).Select(r => r.BlockIndex).ToArray(),
-            regions);
+                CorrectedBlockCount: decoding.Corrected,
+                UncorrectableBlockCount: decoding.Uncorrectable,
+                UndetectedBlockCount: decoding.Undetected,
+                MiscorrectedBlockCount: decoding.Miscorrected),
+            decoding.Regions.Where(r => r.Status == ErrorStatuses.Uncorrectable).Select(r => r.BlockIndex).ToArray(),
+            decoding.Regions,
+            seed,
+            width,
+            height);
     }
 
     private static byte[] ExtractGrayscaleBytes(Image<Rgba32> image)
@@ -124,35 +134,59 @@ public sealed class SimulationService : ISimulationService
         return pixels;
     }
 
-    private static (bool[] Bits, IReadOnlyList<ErrorRegion> Regions, int Corrected, int Uncorrectable) DecodeAll(
-        bool[] encoded, IErrorCorrectingCode codec, int imageWidth)
+    private sealed record DecodingSummary(
+        bool[] Bits,
+        IReadOnlyList<ErrorRegion> Regions,
+        int Corrected,
+        int Uncorrectable,
+        int Undetected,
+        int Miscorrected);
+
+    private static DecodingSummary DecodeAll(
+        bool[] originalBits, bool[] encoded, IErrorCorrectingCode codec, int imageWidth)
     {
         int n = codec.CodewordLength, k = codec.MessageLength;
         int blocks = encoded.Length / n;
+        var original = new bool[blocks * k];
+        originalBits.CopyTo(original, 0);
         var decoded = new bool[blocks * k];
         var regions = new List<ErrorRegion>();
-        int corrected = 0, uncorrectable = 0;
+        int corrected = 0, uncorrectable = 0, undetected = 0, miscorrected = 0;
 
         for (int i = 0; i < blocks; i++)
         {
             var result = codec.Decode(encoded.AsSpan(i * n, n));
             result.Message.CopyTo(decoded, i * k);
+            bool messageRight = original.AsSpan(i * k, k).SequenceEqual(result.Message);
 
-            if (result.Status == BlockDecodeStatus.Corrected)
-            {
-                corrected++;
-                var (x, y) = BlockToPixelCoord(i, k, imageWidth);
-                regions.Add(new ErrorRegion(i, x, y, 1, 1, ErrorStatuses.Corrected));
-            }
-            else if (result.Status == BlockDecodeStatus.DetectedUncorrectable)
+            string? status;
+            if (result.Status == BlockDecodeStatus.DetectedUncorrectable)
             {
                 uncorrectable++;
+                status = ErrorStatuses.Uncorrectable;
+            }
+            else if (messageRight)
+            {
+                if (result.Status == BlockDecodeStatus.Corrected)
+                    corrected++;
+                status = result.Status == BlockDecodeStatus.Corrected ? ErrorStatuses.Corrected : null;
+            }
+            else
+            {
+                undetected++;
+                if (result.Status == BlockDecodeStatus.Corrected)
+                    miscorrected++;
+                status = ErrorStatuses.Undetected;
+            }
+
+            if (status is not null)
+            {
                 var (x, y) = BlockToPixelCoord(i, k, imageWidth);
-                regions.Add(new ErrorRegion(i, x, y, 1, 1, ErrorStatuses.Uncorrectable));
+                regions.Add(new ErrorRegion(i, x, y, 1, 1, status));
             }
         }
 
-        return (decoded, regions, corrected, uncorrectable);
+        return new DecodingSummary(decoded, regions, corrected, uncorrectable, undetected, miscorrected);
     }
 
     private static (int X, int Y) BlockToPixelCoord(int blockIndex, int messageLength, int imageWidth)

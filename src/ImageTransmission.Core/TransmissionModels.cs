@@ -1,19 +1,5 @@
 namespace ImageTransmission.Core;
 
-public static class TransmissionCodecs
-{
-    public const string Uncoded = "uncoded";
-    public const string Hamming74 = "hamming74";
-    public const string ExtendedHamming84 = "extended-hamming84";
-    public const string Bch = "bch";
-}
-
-public static class NoiseModels
-{
-    public const string Independent = "independent";
-    public const string Burst = "burst";
-}
-
 public static class ExportFormats
 {
     public const string Json = "json";
@@ -21,6 +7,10 @@ public static class ExportFormats
     public const string Png = "png";
 }
 
+/// <summary>
+/// Per-block outcome shown in the error overlay. Only <see cref="Uncorrectable"/> is visible to a
+/// real receiver; <see cref="Undetected"/> is known only in simulation, by comparing with the original.
+/// </summary>
 public static class ErrorStatuses
 {
     public const string Corrected = "corrected";
@@ -61,7 +51,9 @@ public sealed record SimulationMetrics(
     double MeanAbsoluteBrightnessError,
     double CodingOverheadPercentage = 0,
     int CorrectedBlockCount = 0,
-    int UncorrectableBlockCount = 0);
+    int UncorrectableBlockCount = 0,
+    int UndetectedBlockCount = 0,
+    int MiscorrectedBlockCount = 0);
 
 public sealed record ErrorRegion(
     int BlockIndex,
@@ -79,7 +71,10 @@ public sealed record SimulationResult(
     string DecodedImageUrl,
     SimulationMetrics Metrics,
     IReadOnlyList<int> DetectedUncorrectableBlocks,
-    IReadOnlyList<ErrorRegion> ErrorRegions);
+    IReadOnlyList<ErrorRegion> ErrorRegions,
+    int? RandomSeed = null,
+    int ImageWidth = 0,
+    int ImageHeight = 0);
 
 public sealed record ExperimentRequest(
     string FileName,

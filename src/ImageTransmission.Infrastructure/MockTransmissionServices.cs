@@ -1,6 +1,8 @@
 using System.Collections.Concurrent;
 using ImageTransmission.Application;
 using ImageTransmission.Core;
+using ImageTransmission.Core.Coding;
+using ImageTransmission.Core.Noise;
 using SixLabors.ImageSharp;
 using SixLabors.ImageSharp.Formats.Png;
 using SixLabors.ImageSharp.PixelFormats;
@@ -71,14 +73,14 @@ public sealed class MockSimulationService : ISimulationService
         var originalBits = artifactImages["original"].Length * 8;
         var redundantBits = request.Configuration.Codec switch
         {
-            TransmissionCodecs.Hamming74 => originalBits / 2,
-            TransmissionCodecs.ExtendedHamming84 => originalBits,
-            TransmissionCodecs.Bch => originalBits * 8 / 7,
+            CodecIds.Hamming74 => originalBits / 2,
+            CodecIds.ExtendedHamming84 => originalBits,
+            CodecIds.Bch => originalBits * 8 / 7,
             _ => 0
         };
         var transmittedBits = originalBits + redundantBits;
         var errorRate = Math.Clamp(request.Configuration.ErrorProbability * 100, 0, 100);
-        var uncorrectable = request.Configuration.NoiseModel == NoiseModels.Burst
+        var uncorrectable = request.Configuration.NoiseModel == NoiseModelIds.Burst
             ? Math.Max(1, request.Configuration.BurstCount)
             : errorRate > 0 ? Math.Max(1, (int)(errorRate / 5)) : 0;
         var corrected = Math.Max(0, (int)(errorRate * 2) - uncorrectable);
