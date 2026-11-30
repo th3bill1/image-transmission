@@ -76,6 +76,11 @@
         <strong>{{ result()?.metrics?.uncorrectableBlockCount }}</strong>
         <span>{{ translation.translate('flow.uncorrectable') }}</span>
       </div>
+      <div class="result-card">
+        <strong>{{ result()?.metrics?.undetectedBlockCount }}</strong>
+        <span>{{ translation.translate('flow.undetected') }}</span>
+        <small>{{ result()?.metrics?.miscorrectedBlockCount }} {{ translation.translate('flow.miscorrected') }}</small>
+      </div>
     </div>
 
     <section class="error-overlay-panel" aria-labelledby="error-overlay-heading">
@@ -83,14 +88,21 @@
         {{ translation.translate('flow.errorOverlay') }}
       </h3>
       <div class="overlay-preview">
-        @if (result()?.decodedImageUrl; as preview) {
-          <img [src]="preview" [alt]="translation.translate('flow.errorOverlay')" />
-          @for (region of result()?.errorRegions ?? []; track region.blockIndex) {
-            <span class="error-region" [class.corrected]="region.status === 'corrected'"
-              [style.left.%]="region.x / 4" [style.top.%]="region.y / 3"
-              [style.width.%]="region.width / 4" [style.height.%]="region.height / 3"
-              [attr.title]="region.status"></span>
-          }
+        @if (result(); as simulation) {
+          <div class="overlay-canvas">
+            <img [src]="simulation.decodedImageUrl" [alt]="translation.translate('flow.errorOverlay')" />
+            @if (simulation.imageWidth > 0 && simulation.imageHeight > 0) {
+              @for (region of simulation.errorRegions; track region.blockIndex) {
+                <span class="error-region" [class.corrected]="region.status === 'corrected'"
+                  [class.undetected]="region.status === 'undetected'"
+                  [style.left.%]="region.x * 100 / simulation.imageWidth"
+                  [style.top.%]="region.y * 100 / simulation.imageHeight"
+                  [style.width.%]="region.width * 100 / simulation.imageWidth"
+                  [style.height.%]="region.height * 100 / simulation.imageHeight"
+                  [attr.title]="region.status"></span>
+              }
+            }
+          </div>
         }
       </div>
       <div class="error-legend">
@@ -139,7 +151,7 @@
         </div>
         <div class="summary-parameter">
           <span>{{ translation.translate('summary.seed') }}</span>
-          <strong>{{ settings.randomSeed ?? translation.translate('summary.notSet') }}</strong>
+          <strong>{{ result()?.randomSeed ?? settings.randomSeed ?? translation.translate('summary.notSet') }}</strong>
         </div>
       </div>
     }
@@ -183,6 +195,7 @@
         <div class="result-card"><strong>{{ simulation.metrics.originalBitCount }}</strong><span>{{ translation.translate('flow.originalBits') }}</span></div>
         <div class="result-card"><strong>{{ simulation.metrics.correctedBlockCount }}</strong><span>{{ translation.translate('flow.corrected') }}</span></div>
         <div class="result-card"><strong>{{ simulation.metrics.uncorrectableBlockCount }}</strong><span>{{ translation.translate('flow.uncorrectable') }}</span></div>
+        <div class="result-card"><strong>{{ simulation.metrics.undetectedBlockCount }}</strong><span>{{ translation.translate('flow.undetected') }}</span></div>
       </div>
     }
 

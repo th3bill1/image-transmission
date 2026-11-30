@@ -57,6 +57,8 @@ export interface SimulationMetrics {
   codingOverheadPercentage: number;
   correctedBlockCount: number;
   uncorrectableBlockCount: number;
+  undetectedBlockCount: number;
+  miscorrectedBlockCount: number;
 }
 
 export interface ErrorRegion {
@@ -77,6 +79,9 @@ export interface SimulationResult {
   metrics: SimulationMetrics;
   detectedUncorrectableBlocks: number[];
   errorRegions: ErrorRegion[];
+  randomSeed: number | null;
+  imageWidth: number;
+  imageHeight: number;
 }
 
 export interface ExperimentRequest {
