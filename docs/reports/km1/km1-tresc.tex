@@ -43,12 +43,13 @@ W ramach kamienia milowego KM1:
         (rozdz.~\ref{sec:architektura}--\ref{sec:implementacja});
   \item implementujemy transmisję bez kodowania oraz modele szumu niezależnego i grupowego
         z powtarzalnym ziarnem losowości (rozdz.~\ref{sec:implementacja});
+  \item pokazujemy działającą aplikację i porównujemy w niej oba kody Hamminga (rozdz.~\ref{sec:aplikacja});
   \item weryfikujemy kod testami wyczerpującymi i wskazujemy jego granice (rozdz.~\ref{sec:weryfikacja}).
 \end{itemize}
 
 \paragraph{Podział prac}
 Wojciech Wójcik odpowiada za interfejs użytkownika i szkielet aplikacji, Ola Wieczorek za
-przetwarzanie obrazu, potok transmisji i kodeki, Hubert Sobociński za modele szumu, weryfikację algorytmów i dokumentację.
+przetwarzanie obrazu, potok transmisji oraz kodery i dekodery, Hubert Sobociński za modele szumu, weryfikację algorytmów i dokumentację.
 
 %======================================================================
 \section{Podstawy teoretyczne}
@@ -275,8 +276,8 @@ Linia przerywana oznacza $p = 0{,}01$.}
 \begin{uwaga}
 Dodanie bitu parzystości całego słowa $p_0$ daje rozszerzony kod Hamminga (8,4) o odległości
 minimalnej $d = 4$~\cite{lin2004}. Kod ten (SECDED) poprawia jeden błąd i wykrywa, bez poprawiania,
-dowolne dwa błędy w bloku, natomiast trzech i więcej błędów w ogólności nie wykrywa. Jest on
-przedmiotem kamienia milowego KM2.
+dowolne dwa błędy w bloku, natomiast trzech i więcej błędów w ogólności nie wykrywa. Według planu
+należy do kamienia milowego KM2, lecz został zaimplementowany i przetestowany już na etapie KM1.
 \end{uwaga}
 
 %======================================================================
@@ -298,7 +299,7 @@ poleceniem \code{aspire run}. Wszystkie algorytmy kodowania i szumu znajdują si
   \node[layer] (api) {{\sffamily\bfseries ImageTransmission.Api}\\[1pt]{\color{muted}Minimal API -- punkty końcowe \code{/api}}};
   \node[layer,below=of api] (infra) {{\sffamily\bfseries ImageTransmission.Infrastructure}\\[1pt]{\color{muted}implementacje usług, obsługa obrazów (ImageSharp)}};
   \node[layer,below=of infra] (app) {{\sffamily\bfseries ImageTransmission.Application}\\[1pt]{\color{muted}interfejsy usług -- przypadki użycia}};
-  \node[layer,below=of app,fill=accentlight,draw=accent,thick] (core) {{\sffamily\bfseries\color{accent} ImageTransmission.Core}\\[1pt]{\color{muted}modele, kodeki, modele szumu -- bez zależności}};
+  \node[layer,below=of app,fill=accentlight,draw=accent,thick] (core) {{\sffamily\bfseries\color{accent} ImageTransmission.Core}\\[1pt]{\color{muted}modele, kody korekcyjne, modele szumu -- bez zależności}};
   \node[box,minimum width=3.3cm,align=left,font=\small,anchor=north east] (fe) at ([xshift=-14mm]api.north west)
     {{\color{accent}\faDesktop}\ {\sffamily\bfseries Frontend}\\[1pt]{\color{muted}Angular, Tailwind CSS}\\{\color{muted}wgrywanie, parametry,}\\{\color{muted}porównanie, metryki}};
   \draw[dep] (fe.east|-api.west) -- node[above,font=\sffamily\scriptsize,text=muted] {HTTP} (api.west);
@@ -328,7 +329,7 @@ od żadnego innego projektu.}
   Api            & ASP.NET Core Minimal API  & punkty końcowe HTTP, walidacja żądań \\
   Application    & interfejsy C\#            & kontrakty przypadków użycia: obrazy, symulacje, eksperymenty, eksport \\
   Infrastructure & C\#, SixLabors.ImageSharp & implementacje kontraktów, odczyt i zapis plików obrazów \\
-  Core           & C\#, bez pakietów         & wspólne modele, kontrakt kodeka, kodeki, modele szumu \\
+  Core           & C\#, bez pakietów         & wspólne modele, kontrakt kodu, kodery i dekodery, modele szumu \\
   Frontend       & Angular, Tailwind CSS     & wgrywanie obrazu, parametry symulacji, porównanie obrazów, metryki \\
   \bottomrule
 \end{tabularx}
@@ -352,7 +353,7 @@ Przetwarzanie pojedynczego obrazu przebiega w siedmiu krokach:
 \subsection{Interfejs HTTP}
 
 Frontend komunikuje się z backendem przez punkty końcowe zestawione w tab.~\ref{tab:api}. Punkty związane
-z eksperymentami, eksportem i obszarami błędów zostaną w pełni wykorzystane w kolejnych etapach.
+z eksperymentami i eksportem są na razie atrapami i zostaną zaimplementowane w kolejnych etapach.
 
 \begin{szerokatab}
 \centering
@@ -367,7 +368,7 @@ z eksperymentami, eksportem i obszarami błędów zostaną w pełni wykorzystane
   \code{POST /api/images/grayscale}                      & wgranie obrazu i konwersja do skali szarości \\
   \code{POST /api/simulations}                           & uruchomienie pojedynczej symulacji \\
   \code{GET /api/simulations/\{id\}/images/\{variant\}}  & obraz oryginalny, bez korekcji lub zdekodowany \\
-  \code{GET /api/simulations/\{id\}/errors}              & obszary z wykrytymi, nienaprawialnymi błędami \\
+  \code{GET /api/simulations/\{id\}/errors}              & obszary błędnych bloków wraz ze statusem dekodowania \\
   \code{POST /api/experiments}                           & porównanie kodów dla wielu poziomów szumu i ziaren \\
   \code{POST /api/simulations/\{id\}/exports}            & eksport wyników do JSON, CSV lub PNG \\
   \bottomrule
@@ -415,7 +416,7 @@ bity parzystości (pozycje 1, 2 i 4).}
 \label{fig:piksel}
 \end{szerokirys}
 
-\subsection{Wspólny kontrakt kodeków}
+\subsection{Wspólny kontrakt kodów korekcyjnych}
 
 Wszystkie kody, łącznie z transmisją bez kodowania, implementują jeden interfejs (rys.~\ref{lst:kontrakt}).
 Dzięki temu potok i eksperymenty traktują je w identyczny sposób.
@@ -436,7 +437,7 @@ public enum BlockDecodeStatus { NoErrorDetected, Corrected, DetectedUncorrectabl
 public sealed record BlockDecodeResult(
     bool[] Message, BlockDecodeStatus Status, IReadOnlyList<int> CorrectedBitIndexes);
 \end{lstlisting}
-\caption{Kontrakt kodeka w języku C\#.}
+\caption{Kontrakt kodu korekcyjnego w języku C\#.}
 \label{lst:kontrakt}
 \end{szerokirys}
 
@@ -502,15 +503,117 @@ ono losowane i zwracane razem z wynikami, więc każdy przebieg można odtworzy�
 uruchomieniowego.
 
 %======================================================================
+\section{Aplikacja}
+\label{sec:aplikacja}
+%======================================================================
+
+Aplikacja prowadzi użytkownika przez trzy kroki: wybór obrazu i parametrów kanału, oglądanie wyników
+symulacji oraz podsumowanie. Zrzuty ekranu w tym rozdziale pochodzą z działającej aplikacji. Obraz
+testowy (rysunek żaby na białym tle) ma $320 \times 240$ pikseli, a kanał ma błędy niezależne z $p = 0{,}01$ i ziarnem 42.
+
+\paragraph{Krok 1: obraz i konfiguracja kanału}
+Użytkownik wgrywa obraz PNG, JPEG, GIF lub WebP (rys.~\ref{fig:app-konfiguracja}). Backend zamienia go na
+8-bitową skalę szarości (\code{POST /api/images/grayscale}) i zwraca podgląd wraz z wymiarami. W panelu
+konfiguracji użytkownik wybiera kod korekcyjny (bez kodowania, Hamming (7,4) lub Hamming (8,4)), model
+szumu i jego parametry: prawdopodobieństwo przekłamania bitu, a dla szumu paczkowego także długość
+i liczbę paczek. Ziarno jest opcjonalne; jeśli go brak, backend je losuje i zwraca w wyniku. Listy kodów
+i modeli szumu pochodzą z katalogu w API, więc nowy kod (np. BCH) pojawi się w interfejsie bez zmian
+we frontendzie.
+
+\begin{szerokirys}
+\includegraphics[width=\linewidth]{app-1-konfiguracja}
+\caption{Krok 1: wgrany obraz w skali szarości (po lewej) i konfiguracja kanału (po prawej).}
+\label{fig:app-konfiguracja}
+\end{szerokirys}
+
+\paragraph{Krok 2: symulacja i wyniki}
+Przycisk \emph{Symuluj transmisję} wysyła parametry do \code{POST /api/simulations}. Backend przepuszcza
+obraz przez potok z rys.~\ref{fig:potok} dwa razy z tym samym ziarnem: raz bez kodowania i raz
+z wybranym kodem. Ekran wyników (rys.~\ref{fig:app-wyniki}) pokazuje obok siebie obraz oryginalny, obraz
+przesłany bez kodowania (\emph{obraz z błędami}) i obraz odtworzony przez dekoder. Pod obrazami są
+metryki: liczba przesłanych i nadmiarowych bitów, narzut kodowania, odsetek błędnych pikseli, średni
+błąd jasności oraz liczby bloków niekorygowalnych i bloków z niewykrytym błędem. Ostatnią metrykę
+można wyznaczyć tylko w symulacji, bo wymaga porównania z oryginałem; obejmuje ona bloki błędnie
+„poprawione'' przez dekoder.
+
+\begin{szerokirys}
+\includegraphics[width=\linewidth]{app-2-obrazy}\\[4pt]
+\includegraphics[width=\linewidth]{app-3-metryki}
+\caption{Krok 2: wynik symulacji dla kodu Hamminga (7,4). Obraz oryginalny, obraz przesłany bez kodowania
+i obraz po dekodowaniu, a pod nimi metryki zwrócone przez API.}
+\label{fig:app-wyniki}
+\end{szerokirys}
+
+\paragraph{Mapa błędów}
+Poniżej metryk aplikacja nakłada na obraz odtworzony mapę bloków, w których kanał przekłamał
+przynajmniej jeden bit (rys.~\ref{fig:app-mapy}). Kolor oznacza wynik dekodowania bloku: zielony --
+poprawiony, czerwony -- wykryty, ale niekorygowalny, pomarańczowy -- niewykryty. Dla tych samych
+parametrów kanału mapy obu kodów wyraźnie się różnią. Kod (7,4) nie wykrywa błędów podwójnych, więc
+bloki z dwoma przekłamanymi bitami są u niego pomarańczowe, czyli błędnie poprawione. W kodzie (8,4) takie
+bloki są czerwone: dekoder wie, że ich nie odtworzył.
+
+\begin{szerokirys}
+\begin{minipage}[t]{0.49\linewidth}\centering
+\includegraphics[width=\linewidth]{app-4-mapa}\\[2pt]
+\small (a) Hamming (7,4)
+\end{minipage}\hfill
+\begin{minipage}[t]{0.49\linewidth}\centering
+\includegraphics[width=\linewidth]{app-4-mapa-84}\\[2pt]
+\small (b) Hamming (8,4)
+\end{minipage}
+\caption{Mapa błędów po dekodowaniu dla tego samego kanału ($p = 0{,}01$, ziarno 42).}
+\label{fig:app-mapy}
+\end{szerokirys}
+
+Tab.~\ref{tab:app-wyniki} zestawia metryki obu kodów z tych symulacji. Odsetek błędnych pikseli dla
+kodu (7,4) ($0{,}39\,\%$) jest zbliżony do wartości wyznaczonej analitycznie w tab.~\ref{tab:wartosci}
+($0{,}41\,\%$). Kod (8,4) nie zmniejsza odsetka błędnych pikseli, bo poprawia tyle samo błędów co
+(7,4). Zmienia natomiast to, co dekoder wie o błędach: zamiast 300 bloków błędnych bez ostrzeżenia mamy
+397 bloków oznaczonych jako niekorygowalne i tylko 10 niewykrytych. Ta informacja przyda się
+w etapie końcowym, np. do ukrycia uszkodzonych pikseli przez interpolację z sąsiadów.
+
+\begin{szerokatab}
+\centering
+\caption{Metryki z aplikacji dla obrazu $320 \times 240$, błędów niezależnych, $p = 0{,}01$ i ziarna 42.}
+\label{tab:app-wyniki}
+\small
+\begin{tabular*}{\linewidth}{@{\extracolsep{\fill}}lrr@{}}
+  \toprule
+  Metryka & Hamming (7,4) & Hamming (8,4) \\
+  \midrule
+  przesłane bity                         & $1\,075\,200$ & $1\,228\,800$ \\
+  narzut kodowania                       & $75\,\%$      & $100\,\%$ \\
+  bloki poprawione                       & $10\,084$     & $11\,343$ \\
+  bloki wykryte, niekorygowalne          & $0$           & $397$ \\
+  bloki z niewykrytym błędem             & $300$         & $10$ \\
+  \quad w tym błędnie poprawione         & $299$         & $10$ \\
+  błędne piksele                         & $0{,}39\,\%$  & $0{,}41\,\%$ \\
+  średni błąd jasności                   & $0{,}19$      & $0{,}14$ \\
+  \bottomrule
+\end{tabular*}
+\end{szerokatab}
+
+\paragraph{Krok 3: podsumowanie}
+Ekran podsumowania zbiera parametry przebiegu (kod, model szumu, $p$, parametry paczek i ziarno),
+wszystkie trzy obrazy i liczby bloków według statusu dekodowania. Przycisk \emph{Uruchom kolejną
+symulację} wraca do kroku 1 z zachowanym obrazem, więc łatwo porównać kilka kodów na tym samym obrazie.
+Porównanie wielu kodów i poziomów szumu, pobieranie obrazów oraz eksport do JSON i CSV są już
+w interfejsie, ale w KM1 korzystają jeszcze z atrap punktów końcowych (tab.~\ref{tab:api}).
+
+%======================================================================
 \section{Weryfikacja}
 \label{sec:weryfikacja}
 %======================================================================
 
-Testy kodeków są wyczerpujące: zamiast losować przypadki, obejmują każdą wiadomość i każdy wzorzec błędu
-danej wagi. Kodek jest wyszukiwany po identyfikatorze, więc ten sam zestaw weryfikuje dowolną
+Testy koderów i dekoderów są wyczerpujące: zamiast losować przypadki, obejmują każdą wiadomość i każdy wzorzec błędu
+danej wagi. Kod jest wyszukiwany po identyfikatorze, więc ten sam zestaw weryfikuje dowolną
 implementację kontraktu z rys.~\ref{lst:kontrakt}. Zestaw testów dla kodu Hamminga (7,4) przedstawia
-tab.~\ref{tab:testy}, a wzorcowe słowa kodowe -- tab.~\ref{tab:slowa}. Słowa te zostały niezależnie
-wyznaczone osobną implementacją w języku Python.
+tab.~\ref{tab:testy}, a wzorcowe słowa kodowe -- tab.~\ref{tab:slowa}. Niezależnie od tych przypadków
+testy budują własny wzorzec kodu, który nie korzysta ani ze wzorów na bity parzystości, ani z syndromu:
+słowa kodowe wyznaczają jako jądro macierzy $H$, przeglądając wszystkie $2^7$ wektorów, a dekodują metodą
+najbliższego słowa kodowego (największej wiarygodności dla kanału binarnego symetrycznego). Z tym
+wzorcem porównywany jest koder dla każdej wiadomości i dekoder dla każdego możliwego słowa odebranego:
+status, zdekodowaną wiadomość i indeksy poprawionych bitów.
 
 \begin{szerokatab}
 \centering
@@ -524,6 +627,7 @@ wyznaczone osobną implementacją w języku Python.
   kodowanie zgodne z tab.~\ref{tab:slowa}, dekodowanie bez błędu & $16$ & wiadomość, \code{NoErrorDetected} \\
   każdy błąd pojedynczy w każdej wiadomości (tw.~\ref{tw:pojedynczy}) & $16 \cdot 7 = 112$ & wiadomość, \code{Corrected} \\
   każdy błąd podwójny w każdej wiadomości (stw.~\ref{tw:podwojny}) & $16 \cdot 21 = 336$ & błędna wiadomość, \code{Corrected} \\
+  każde możliwe słowo odebrane, wzorzec: najbliższe słowo kodowe & $2^7 = 128$ & wynik jak we wzorcu \\
   odległość minimalna & $\binom{16}{2} = 120$ par & $d = 3$ \\
   niepoprawne długości bloków & $4$ & wyjątek \code{ArgumentException} \\
   \bottomrule
@@ -551,14 +655,16 @@ wyznaczone osobną implementacją w języku Python.
 \end{tabular*}
 \end{szerokatab}
 
-Zestaw obejmuje także kontrole rozszerzonego kodu Hamminga (8,4) przewidziane na KM2: wszystkie
-$16 \cdot 8 = 128$ błędów pojedynczych (łącznie z bitem parzystości całego słowa) mają zostać
-poprawione, wszystkie $16 \cdot 28 = 448$ błędów podwójnych wykryte, a wszystkie $16 \cdot 56 = 896$
-błędów potrójnych -- zgodnie z teorią -- błędnie poprawione. Testy szumu i transmisji bez kodowania
-(36 przypadków) sprawdzają m.in. empiryczną częstość błędów w granicach sześciu odchyleń standardowych
+Zestaw obejmuje także kontrole rozszerzonego kodu Hamminga (8,4), zrealizowanego z wyprzedzeniem
+względem KM2: wszystkie $16 \cdot 8 = 128$ błędów pojedynczych (łącznie z bitem parzystości całego
+słowa) są poprawiane, wszystkie $16 \cdot 28 = 448$ błędów podwójnych wykrywane, a wszystkie $16 \cdot 56 = 896$
+błędów potrójnych -- zgodnie z teorią -- błędnie poprawione. Dekoder (8,4) porównujemy z dekodowaniem
+do najbliższego słowa kodowego dla wszystkich $2^8 = 256$ słów odebranych; gdy kilka słów kodowych
+leży w tej samej odległości, oczekiwany jest status \code{DetectedUncorrectable}. Testy szumu i transmisji bez kodowania
+(35 przypadków) sprawdzają m.in. empiryczną częstość błędów w granicach sześciu odchyleń standardowych
 od $np$, determinizm przy stałym ziarnie, ciągłość paczek błędów i obsługę paczek nakładających się.
-Testy kodu Hamminga (7,4), modeli szumu i transmisji bez kodowania przechodzą w całości; testy kodu
-(8,4) zostaną włączone wraz z jego implementacją w KM2.
+Wszystkie 2439 testów -- obu kodów Hamminga, modeli szumu, transmisji bez kodowania i bezstratnego
+potoku obrazu -- przechodzi.
 
 %======================================================================
 \section{Podsumowanie i dalsze prace}
@@ -567,24 +673,21 @@ Testy kodu Hamminga (7,4), modeli szumu i transmisji bez kodowania przechodzą w
 Kamień milowy KM1 został zrealizowany w całości. Aplikacja wczytuje obraz, konwertuje go do 8-bitowej
 skali szarości, bezstratnie zamienia piksele na strumień bitów, koduje go kodem Hamminga (7,4)
 i odtwarza obraz po dekodowaniu. Kod został opisany teoretycznie i zweryfikowany testami
-wyczerpującymi, a frontend jest połączony z rzeczywistym potokiem transmisji. Przygotowano również
-modele szumu kanału, które zostaną udostępnione użytkownikowi w kolejnym etapie.
+wyczerpującymi, a frontend jest połączony z rzeczywistym potokiem transmisji.
+
+Część zakresu KM2 zrealizowano z wyprzedzeniem: rozszerzony kod Hamminga (8,4) z dekoderem SECDED,
+modele szumu niezależnego i grupowego z powtarzalnym ziarnem, statusy bloków (poprawiony, wykryty
+jako nienaprawialny, niewykryty), metryki jakości oraz interfejs porównujący obrazy z mapą błędów.
 
 \subsection{Kamień milowy KM2: oba kody Hamminga i modele szumu}
 
+Ponieważ główne elementy KM2 działają już w aplikacji, do domknięcia tego etapu pozostaje:
 \begin{itemize}
-  \item implementacja rozszerzonego kodu Hamminga (8,4) z dekoderem SECDED oraz rozróżnianiem bloków
-        poprawionych, wykrytych jako nienaprawialne i nieoznaczonych;
-  \item podłączenie modeli szumu niezależnego (prawdopodobieństwo $p$) i grupowego (długość i liczba
-        paczek) do symulacji, z powtarzalnym ziarnem losowości;
-  \item rekonstrukcja obrazu przesłanego bez kodowania oraz obrazu zaszumionego bez korekcji;
-  \item metryki jakości: nadmiarowość i narzut kodowania, odsetek błędnych pikseli oraz średni
-        bezwzględny błąd jasności;
-  \item interfejs porównujący obok siebie obraz oryginalny, przesłany bez korekcji i zdekodowany,
-        z metrykami, nakładką obszarów z wykrytymi błędami nienaprawialnymi i pobieraniem obrazów;
-  \item testy obu kodów dla obu modeli szumu, testy powtarzalności wyników oraz testy frontendu;
-  \item weryfikacja, że aplikacja nie przypisuje kodom większych możliwości wykrywania i korekcji,
-        niż wynika to z teorii.
+  \item testy obu kodów Hamminga dla obu modeli szumu oraz testy powtarzalności wyników dla
+        ustalonego ziarna na poziomie całej symulacji;
+  \item testy komponentów frontendu, testy integracji z API i test end-to-end całego przepływu;
+  \item eksport wyników i raportów z symulacji (obecnie atrapa po stronie backendu);
+  \item raport i prezentacja KM2 z pomiarami dla różnych poziomów szumu.
 \end{itemize}
 
 \subsection{Etap końcowy: kod BCH i eksperymenty}

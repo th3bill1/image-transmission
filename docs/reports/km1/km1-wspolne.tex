@@ -10,6 +10,8 @@
 \usepackage{fontawesome5}
 \usepackage{tikz}
 \usepackage{adjustbox}
+\usepackage{graphicx}
+\graphicspath{{img/}}
 \usetikzlibrary{arrows.meta,positioning,fit,backgrounds,calc,decorations.pathreplacing}
 \usepackage{pgfplots}
 \pgfplotsset{compat=1.18}
@@ -45,9 +47,9 @@
 \newcommand{\code}[1]{\texttt{#1}}
 
 %---------------------------------------------------------------------- metadane
-\newcommand{\tytulraportu}{Transmisja i rekonstrukcja obrazów uszkodzonych podczas przesyłania:
+\newcommand{\tytulraportu}{Przesyłanie i odtwarzanie zdjęć uszkodzonych podczas transmisji:
   obrazy w skali szarości i kod Hamminga (7,4)}
-\newcommand{\tytulkrotki}{Transmisja obrazów z kodami korekcyjnymi -- KM1}
+\newcommand{\tytulkrotki}{Przesyłanie i odtwarzanie zdjęć -- KM1}
 \newcommand{\afiliacja}{Wydział Matematyki i Nauk Informacyjnych, Politechnika Warszawska}
 \newcommand{\przedmiot}{Kody korekcyjne i kryptografia oparta na kodach}
 
@@ -55,7 +57,7 @@
 Przedstawiamy aplikację symulującą przesyłanie 8-bitowych obrazów w skali szarości przez
 zaszumiony kanał binarny oraz ich odtwarzanie z użyciem kodów korekcyjnych. W ramach pierwszego
 kamienia milowego opisujemy bezstratną konwersję obrazu na strumień bitów, kod Hamminga (7,4) wraz
-z dekodowaniem syndromowym, wspólny kontrakt kodeków, modele szumu kanału (błędy niezależne
+z dekodowaniem syndromowym, wspólny kontrakt kodów korekcyjnych, modele szumu kanału (błędy niezależne
 i grupowe) oraz architekturę systemu. Implementację weryfikujemy testami wyczerpującymi, które
 obejmują wszystkie 16 wiadomości, wszystkie 112 wzorców błędów pojedynczych i wszystkie 336 wzorców
 błędów podwójnych. Analitycznie pokazujemy, że dla prawdopodobieństwa przekłamania bitu $p = 0{,}01$
