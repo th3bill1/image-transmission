@@ -76,7 +76,15 @@ public static class ApiEndpoints
                     ParseInt(form["burstCount"].ToString(), 0),
                     ParseNullableInt(form["randomSeed"].ToString())));
 
-            return Results.Ok(await simulations.RunAsync(request, stream, cancellationToken));
+            try
+            {
+                return Results.Ok(await simulations.RunAsync(request, stream, cancellationToken));
+            }
+            catch (ArgumentException exception)
+            {
+                // Unknown or not yet implemented codec / noise model, or out-of-range parameters.
+                return Results.BadRequest(new { error = exception.Message });
+            }
         });
 
         api.MapGet("/simulations/{id:guid}", async (

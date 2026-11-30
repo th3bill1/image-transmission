@@ -10,7 +10,7 @@ builder.Services.AddOpenApi();
 builder.Services.AddSingleton<ITransmissionCatalog, MockTransmissionCatalog>();
 builder.Services.AddSingleton<ITranslationService, TranslationService>();
 builder.Services.AddSingleton<IImageService, ImageService>();
-builder.Services.AddSingleton<ISimulationService, MockSimulationService>();
+builder.Services.AddSingleton<ISimulationService, SimulationService>();
 builder.Services.AddSingleton<IExperimentService, MockExperimentService>();
 builder.Services.AddSingleton<IExportService, MockExportService>();
 

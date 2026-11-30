@@ -753,22 +753,33 @@ input[type='number']::-webkit-outer-spin-button {
   max-width: 720px;
   position: relative;
 }
-.overlay-preview img {
+.overlay-canvas {
+  display: block;
+  margin: 0 auto;
+  position: relative;
+  width: fit-content;
+}
+.overlay-canvas img {
   display: block;
   height: auto;
   max-height: 440px;
-  object-fit: contain;
-  width: 100%;
+  max-width: 100%;
 }
+
 .error-region {
-  background: color-mix(in srgb, #e85d5d 32%, transparent);
-  border: 2px solid #e85d5d;
-  box-shadow: 0 0 0 1px color-mix(in srgb, #fff 45%, transparent);
+  background: #e85d5d;
+  min-height: 2px;
+  min-width: 2px;
   position: absolute;
+  z-index: 2;
 }
 .error-region.corrected {
-  background: color-mix(in srgb, #43b581 32%, transparent);
-  border-color: #43b581;
+  background: color-mix(in srgb, #43b581 70%, transparent);
+  z-index: 1;
+}
+.error-region.undetected {
+  background: #e5a84b;
+  z-index: 2;
 }
 .error-legend {
   display: flex;
