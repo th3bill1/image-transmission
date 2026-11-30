@@ -34,7 +34,7 @@
 - [x] Document bit ordering, parity positions, and syndrome decoding.
 - [x] Verify the codec's exhaustive test suite.
 - [x] Write KM1 report sections covering theoretical background, architecture, and implementation.
-- [ ] Prepare the KM1 presentation covering algorithms, image processing, architecture, and demonstration.
+- [x] Prepare the KM1 presentation covering algorithms, image processing, architecture, and demonstration.
 - [x] Review the integrated KM1 functionality and prepare milestone submission materials.
 
 ---
