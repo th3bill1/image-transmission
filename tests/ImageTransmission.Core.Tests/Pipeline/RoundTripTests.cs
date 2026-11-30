@@ -12,7 +12,49 @@ public sealed class RoundTripTests
     [
         ImageTransmission.Core.Coding.CodecIds.Uncoded,
         ImageTransmission.Core.Coding.CodecIds.Hamming74,
+        ImageTransmission.Core.Coding.CodecIds.ExtendedHamming84,
     ];
+
+    public static TheoryData<string> CorrectingCodecIds =>
+    [
+        ImageTransmission.Core.Coding.CodecIds.Hamming74,
+        ImageTransmission.Core.Coding.CodecIds.ExtendedHamming84,
+    ];
+
+    [Theory]
+    [MemberData(nameof(CorrectingCodecIds))]
+    public void OneFlipPerCodeword_IsFullyCorrected(string codecId)
+    {
+        var codec = Codecs.Get(codecId);
+        var pixels = Enumerable.Range(0, 256).Select(i => (byte)i).ToArray();
+        var encoded = TransmissionPipeline.Encode(PixelConverter.ToBits(pixels), codec);
+
+        int n = codec.CodewordLength;
+        for (int block = 0; block < encoded.Length / n; block++)
+        {
+            int index = block * n + block % n;
+            encoded[index] = !encoded[index];
+        }
+
+        var decoded = TransmissionPipeline.Decode(encoded, codec);
+        Assert.Equal(pixels, PixelConverter.ToPixels(decoded, pixels.Length));
+    }
+
+    [Theory]
+    [MemberData(nameof(CodecIds))]
+    public void BitCountNotMultipleOfBlock_IsPaddedAndTrimmed(string codecId)
+    {
+        var codec = Codecs.Get(codecId);
+        var bits = new[] { true, false, true, true, false, true, true, false, true, false, true };
+
+        var encoded = TransmissionPipeline.Encode(bits, codec);
+        var decoded = TransmissionPipeline.Decode(encoded, codec);
+
+        int blocks = (bits.Length + codec.MessageLength - 1) / codec.MessageLength;
+        Assert.Equal(blocks * codec.CodewordLength, encoded.Length);
+        Assert.Equal(bits, decoded.Take(bits.Length).ToArray());
+        Assert.All(decoded.Skip(bits.Length), Assert.False);
+    }
 
     [Theory]
     [MemberData(nameof(CodecIds))]
